@@ -6,6 +6,7 @@ import type {
   FeedsResponse,
   HealthResponse,
   HighlightRecord,
+  MilestoneRecord,
   ReaderResponse,
   ScriptRunRecord,
   ScriptSettings,
@@ -39,6 +40,14 @@ const send = <T>(method: "POST" | "PUT" | "PATCH", url: string, payload?: unknow
 
 export const getHealth = () => req<HealthResponse>("/api/health");
 export const getToday = () => req<TodayResponse>("/api/today");
+export const listMilestones = () => req<MilestoneRecord[]>("/api/milestones");
+export const createMilestone = (payload: {
+  date: string;
+  title: string;
+  kind: string;
+  tag?: string;
+  notes?: string;
+}) => send<MilestoneRecord>("POST", "/api/milestones", payload);
 
 export const runScript = (key: string) =>
   send<ScriptRunRecord>("POST", `/api/scripts/${encodeURIComponent(key)}/run`, {}, 240000);

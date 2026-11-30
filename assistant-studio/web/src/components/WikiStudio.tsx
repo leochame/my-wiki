@@ -4,15 +4,21 @@ import {
   Bot,
   ChevronDown,
   ChevronRight,
+  CloudUpload,
   FilePlus2,
   FileText,
   Folder,
   FolderOpen,
+  Keyboard,
   Link2,
+  Lock,
+  Maximize2,
+  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  PenTool,
   Plus,
   RefreshCw,
   Save,
@@ -111,9 +117,21 @@ export function WikiStudio({
     () => new Set(["writing", "notes", "task"]),
   );
 
-  // IDE Layout State: Both sidebars independently collapsible + draggable widths
-  const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("mywiki.ide.leftOpen") !== "0");
-  const [rightOpen, setRightOpen] = useState(() => localStorage.getItem("mywiki.ide.rightOpen") !== "0");
+  // IDE Layout State: Both sidebars independently collapsible + draggable widths (collapsed by default on tablet portrait / mobile)
+  const [leftOpen, setLeftOpen] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < 1024
+      ? false
+      : localStorage.getItem("mywiki.ide.leftOpen") !== "0",
+  );
+  const [focusMode, setFocusMode] = useState(false);
+  const [focusPillCollapsed, setFocusPillCollapsed] = useState(false);
+  // In-document handwriting lock: keeps the Markdown document & embedded canvases together on screen while blocking soft keyboard!
+  const [handwritingLock, setHandwritingLock] = useState(false);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < 1024
+      ? false
+      : localStorage.getItem("mywiki.ide.rightOpen") !== "0",
+  );
   const [leftWidth, setLeftWidth] = useState(() => readStoredPx("mywiki.ide.leftW", 240, 170, 420));
   const [rightWidth, setRightWidth] = useState(() => readStoredPx("mywiki.ide.rightW", 410, 280, 680));
   const [rightTab, setRightTab] = useState<"agent" | "meta">("agent");
@@ -235,19 +253,21 @@ export function WikiStudio({
 
   useEffect(() => {
     if (!activePath) return;
+    window.dispatchEvent(new CustomEvent("mywiki:flush-ink"));
     void fetchActiveDoc(activePath);
   }, [activePath, fetchActiveDoc]);
 
   const dirty = detail !== null && draft !== detail.content;
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (silent = false) => {
+    window.dispatchEvent(new CustomEvent("mywiki:flush-ink"));
     if (!detail || !dirty || saving) return;
     setSaving(true);
     try {
       const updated = await saveVaultFile(detail.path, draft);
       setDetail(updated);
       setDraft(updated.content);
-      onNotify(`已保存 ${updated.path} 并刷新 SQLite FTS 索引`);
+      if (!silent) onNotify(`已保存 ${updated.path} 并刷新 SQLite FTS 索引`);
       await onRefreshFiles();
     } catch (e) {
       onNotify(errorMessage(e), "err");
@@ -255,6 +275,15 @@ export function WikiStudio({
       setSaving(false);
     }
   }, [detail, dirty, draft, saving, onNotify, onRefreshFiles]);
+
+  // Silent 2.5s auto-save so tablet handwriting & notes are never lost
+  useEffect(() => {
+    if (!detail || !dirty || saving) return;
+    const t = window.setTimeout(() => {
+      void handleSave(true);
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [detail, dirty, draft, saving, handleSave]);
 
   // IDE Keyboard Shortcuts: Cmd+S (Save), Cmd+B (Toggle Left Explorer), Cmd+J (Toggle Right Agent)
   useEffect(() => {
@@ -386,6 +415,112 @@ export function WikiStudio({
     });
   };
 
+  const toggleFocusMode = useCallback((next: boolean) => {
+    setFocusMode(next);
+    setFocusPillCollapsed(false);
+    if (next) {
+      setLeftOpen(false);
+      setRightOpen(false);
+    }
+    window.dispatchEvent(new CustomEvent("mywiki:focus-mode", { detail: { active: next } }));
+    const bridge = (
+      window as unknown as {
+        MyWikiBridge?: { setFullscreenChrome?: (hidden: boolean) => void };
+      }
+    ).MyWikiBridge;
+    bridge?.setFullscreenChrome?.(next);
+  }, []);
+
+  const toggleHandwritingLock = useCallback(
+    (next: boolean) => {
+      setHandwritingLock(next);
+      if (next) {
+        try {
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          window.getSelection?.()?.removeAllRanges?.();
+        } catch {
+          // ignore
+        }
+      }
+      const bridge = (
+        window as unknown as {
+          MyWikiBridge?: { setKeyboardLocked?: (locked: boolean) => void };
+        }
+      ).MyWikiBridge;
+      bridge?.setKeyboardLocked?.(next);
+      onNotify(
+        next
+          ? "已锁定文档手写模式（不弹键盘，可在文档画布中直接书写）"
+          : "已切回文档键盘输入模式",
+      );
+    },
+    [onNotify],
+  );
+
+  // Ensure fullscreen chrome & keyboard lock reset if WikiStudio unmounts
+  useEffect(() => {
+    return () => {
+      window.dispatchEvent(new CustomEvent("mywiki:focus-mode", { detail: { active: false } }));
+      const bridge = (
+        window as unknown as {
+          MyWikiBridge?: {
+            setFullscreenChrome?: (hidden: boolean) => void;
+            setKeyboardLocked?: (locked: boolean) => void;
+          };
+        }
+      ).MyWikiBridge;
+      bridge?.setFullscreenChrome?.(false);
+      bridge?.setKeyboardLocked?.(false);
+    };
+  }, []);
+
+  const handleInsertInlineInk = useCallback(() => {
+    if (!detail) {
+      openCreateInFolder("notes");
+      onNotify("请先新建或打开一篇文档，再在文档中插入手写画布");
+      return;
+    }
+    editorRef.current?.insertInkBlock(620);
+    toggleHandwritingLock(true);
+    onNotify("已在当前文档嵌入固定画布并锁定禁弹键盘");
+  }, [detail, onNotify, toggleHandwritingLock]);
+
+  const handlePushCurrentToGitHub = useCallback(async () => {
+    if (!detail) return;
+    if (dirty) {
+      await handleSave();
+    }
+    const bridge = (
+      window as unknown as {
+        MyWikiBridge?: { pushFileToGitHub?: (relPath: string) => void };
+      }
+    ).MyWikiBridge;
+    if (bridge?.pushFileToGitHub) {
+      bridge.pushFileToGitHub(detail.path);
+    } else {
+      onNotify(`本地已保存 ${detail.path}（GitHub 一键推送需在平板 MyWiki App 中触发）`);
+    }
+  }, [detail, dirty, handleSave, onNotify]);
+
+  useEffect(() => {
+    const onAskAgentInk = () => {
+      toggleFocusMode(false);
+      toggleHandwritingLock(false);
+      setRightOpen(true);
+      setRightTab("agent");
+      setQuotedSelection("请结合当前内嵌手写 Markdown 笔记的结构，帮我补充大纲、提炼关键要点，或整理成清晰的知识卡片。");
+    };
+    const onPushGitHub = () => {
+      void handlePushCurrentToGitHub();
+    };
+    window.addEventListener("mywiki:ask-agent-ink", onAskAgentInk);
+    window.addEventListener("mywiki:push-current-github", onPushGitHub);
+    return () => {
+      window.removeEventListener("mywiki:ask-agent-ink", onAskAgentInk);
+      window.removeEventListener("mywiki:push-current-github", onPushGitHub);
+    };
+  }, [handlePushCurrentToGitHub, toggleFocusMode, toggleHandwritingLock]);
+
   const isSearching = treeQuery.trim().length > 0;
   const lineCount = useMemo(() => (draft ? draft.split("\n").length : 0), [draft]);
   const charCount = draft.length;
@@ -402,8 +537,12 @@ export function WikiStudio({
           <>
             <aside
               data-testid="ide-left-sidebar"
-              style={{ width: `${leftWidth}px` }}
-              className="flex min-h-0 shrink-0 flex-col border-r border-border bg-card/50"
+              style={
+                typeof window !== "undefined" && window.innerWidth < 768
+                  ? undefined
+                  : { width: `${leftWidth}px` }
+              }
+              className="fixed inset-0 z-40 flex min-h-0 w-full shrink-0 flex-col border-r border-border bg-card md:static md:z-auto md:bg-card/50"
             >
               <div className="shrink-0 border-b border-border/80 px-2.5 py-1.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
@@ -425,7 +564,7 @@ export function WikiStudio({
                       size="icon"
                       variant="ghost"
                       className="h-6 w-6"
-                      onClick={() => openCreateInFolder("writing")}
+                      onClick={() => openCreateInFolder("notes")}
                       title="新建文档"
                     >
                       <FilePlus2 size={12} />
@@ -473,7 +612,12 @@ export function WikiStudio({
                     expandedDirs={expandedDirs}
                     forceExpand={isSearching}
                     onToggleDir={toggleDir}
-                    onSelectFile={onSelectPath}
+                    onSelectFile={(p) => {
+                      onSelectPath(p);
+                      if (typeof window !== "undefined" && window.innerWidth < 768) {
+                        setLeftOpen(false);
+                      }
+                    }}
                     onCreateInDir={openCreateInFolder}
                   />
                 )}
@@ -485,7 +629,7 @@ export function WikiStudio({
               role="separator"
               aria-orientation="vertical"
               onMouseDown={() => setDragging("left")}
-              className={`w-1 shrink-0 cursor-col-resize transition-colors hover:bg-primary/40 ${
+              className={`hidden md:block w-1 shrink-0 cursor-col-resize transition-colors hover:bg-primary/40 ${
                 dragging === "left" ? "bg-primary/60" : "bg-transparent"
               }`}
               title="拖拽调整左侧目录宽度"
@@ -494,8 +638,86 @@ export function WikiStudio({
         )}
 
         {/* Center IDE Editor Column: Open Tabs + Agentero PlateNote Canvas */}
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-          {/* IDE Tab Bar */}
+        <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+          {/* Focus Mode Floating Mini-Pill (GoodNotes / Huawei Notes distraction-free controls) */}
+          {focusMode && (
+            <div className="flex shrink-0 items-center justify-end px-3 pt-2 pb-1">
+              {focusPillCollapsed ? (
+                <button
+                  type="button"
+                  onClick={() => setFocusPillCollapsed(false)}
+                  title="展开专注控制浮球"
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border/80 bg-background/85 px-2.5 text-[11px] text-muted-foreground shadow-xs backdrop-blur-md hover:bg-accent hover:text-foreground cursor-pointer"
+                >
+                  <Minimize2 size={11} /> 工具
+                </button>
+              ) : (
+                <div className="flex items-center gap-1 rounded-full border border-border/80 bg-background/90 px-2 py-0.5 text-[11px] shadow-xs backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={() => toggleFocusMode(false)}
+                    className="inline-flex h-6 items-center gap-1 rounded-full bg-accent px-2 font-medium text-foreground hover:opacity-90 cursor-pointer"
+                  >
+                    <Minimize2 size={11} /> 退出专注
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeftOpen((v) => !v)}
+                    className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    目录
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleHandwritingLock(!handwritingLock)}
+                    className={`inline-flex h-6 items-center gap-1 rounded-full px-2 cursor-pointer ${
+                      handwritingLock
+                        ? "bg-primary text-primary-foreground font-medium"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {handwritingLock ? <Lock size={11} /> : <Keyboard size={11} />}
+                    {handwritingLock ? "已禁键盘" : "禁键盘"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleInsertInlineInk}
+                    className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <PenTool size={11} /> 插画布
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!dirty || saving}
+                    onClick={() => void handleSave()}
+                    className={`inline-flex h-6 items-center gap-1 rounded-full px-2 cursor-pointer ${
+                      dirty ? "bg-primary text-primary-foreground font-medium" : "text-up"
+                    }`}
+                  >
+                    <Save size={11} /> {saving ? "保存中" : dirty ? "保存" : "已保存"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handlePushCurrentToGitHub()}
+                    className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <CloudUpload size={11} /> GitHub
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFocusPillCollapsed(true)}
+                    title="收起为角落浮球"
+                    className="inline-flex h-6 items-center justify-center rounded-full px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* IDE Tab Bar (collapses cleanly in Focus Mode) */}
+          {!focusMode && (
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-muted/25">
             <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
               {!leftOpen && (
@@ -552,8 +774,49 @@ export function WikiStudio({
               })}
             </div>
 
-            {/* Right-aligned Editor Actions: Save + Toggle Right Agent Sidebar */}
+            {/* Right-aligned Editor Actions: Keyboard Lock (Handwriting) + Insert Canvas + Focus Mode + GitHub + Save */}
             <div className="flex shrink-0 items-center gap-1 px-2">
+              <Button
+                size="sm"
+                variant={handwritingLock ? "default" : "ghost"}
+                className="h-6 px-2 text-[11px]"
+                title={
+                  handwritingLock
+                    ? "手写画布锁定已开启（不弹软键盘），点击切回键盘打字"
+                    : "开启文档手写锁定（固定画布，不弹出软键盘）"
+                }
+                onClick={() => toggleHandwritingLock(!handwritingLock)}
+              >
+                {handwritingLock ? <Lock size={11} /> : <Keyboard size={11} />}
+                {handwritingLock ? "手写锁定" : "打字"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-[11px]"
+                title="在当前文档直接嵌入固定画布（不生成独立图片，自动禁弹键盘）"
+                onClick={handleInsertInlineInk}
+              >
+                <PenTool size={11} /> 插画布
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-[11px]"
+                title="一键收起全部导航与工具栏，大屏专注书写"
+                onClick={() => toggleFocusMode(true)}
+              >
+                <Maximize2 size={11} /> 专注
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-[11px]"
+                title="保存并将当前 Markdown 文件推送到 GitHub"
+                onClick={() => void handlePushCurrentToGitHub()}
+              >
+                <CloudUpload size={11} />
+              </Button>
               <Button
                 size="sm"
                 variant={dirty ? "default" : "ghost"}
@@ -574,6 +837,7 @@ export function WikiStudio({
               </button>
             </div>
           </div>
+          )}
 
           {/* Unified Agentero PlateNote Editor */}
           {loadingDoc && !detail ? (
@@ -593,6 +857,8 @@ export function WikiStudio({
               ref={editorRef}
               value={draft}
               onChange={setDraft}
+              hideFormatBar={focusMode || handwritingLock}
+              keyboardLocked={handwritingLock}
               onSelectionChange={setSelectedText}
               onAskAgentSelection={(txt) => {
                 setQuotedSelection(txt);
@@ -613,7 +879,7 @@ export function WikiStudio({
               role="separator"
               aria-orientation="vertical"
               onMouseDown={() => setDragging("right")}
-              className={`w-1 shrink-0 cursor-col-resize transition-colors hover:bg-primary/40 ${
+              className={`hidden md:block w-1 shrink-0 cursor-col-resize transition-colors hover:bg-primary/40 ${
                 dragging === "right" ? "bg-primary/60" : "bg-transparent"
               }`}
               title="拖拽调整右侧 Agent 栏宽度"
@@ -621,8 +887,12 @@ export function WikiStudio({
 
             <aside
               data-testid="ide-right-sidebar"
-              style={{ width: `${rightWidth}px` }}
-              className="flex min-h-0 shrink-0 flex-col border-l border-border bg-card/50 overflow-hidden"
+              style={
+                typeof window !== "undefined" && window.innerWidth < 768
+                  ? undefined
+                  : { width: `${rightWidth}px` }
+              }
+              className="fixed inset-0 z-40 flex min-h-0 w-full shrink-0 flex-col border-l border-border bg-card md:static md:z-auto md:bg-card/50 overflow-hidden"
             >
               <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-border bg-muted/25 px-2">
                 <div className="flex items-center gap-1">
@@ -772,7 +1042,8 @@ export function WikiStudio({
         )}
       </div>
 
-      {/* Bottom IDE Status Bar */}
+      {/* Bottom IDE Status Bar (auto-hidden in Focus Mode) */}
+      {!focusMode && (
       <footer
         data-testid="ide-status-bar"
         className="flex h-6 shrink-0 items-center justify-between border-t border-border bg-muted/40 px-3 text-[10.5px] text-muted-foreground select-none"
@@ -812,6 +1083,7 @@ export function WikiStudio({
           <span className="text-muted-foreground/80">⌘J 右栏 · ⌘F 查找 · ⌘L 问 Agent</span>
         </div>
       </footer>
+      )}
 
       {/* Create Document Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

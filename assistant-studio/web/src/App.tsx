@@ -81,8 +81,18 @@ export function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Global Raycast/Linear Command Palette (Cmd+K)
+  // Global Raycast/Linear Command Palette (Cmd+K) & Distraction-free Focus Mode
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+
+  useEffect(() => {
+    const onFocus = (ev: Event) => {
+      const active = Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active);
+      setFocusMode(active);
+    };
+    window.addEventListener("mywiki:focus-mode", onFocus);
+    return () => window.removeEventListener("mywiki:focus-mode", onFocus);
+  }, []);
 
   // Toast
   const [toast, setToast] = useState<{ msg: string; tone: "ok" | "err" } | null>(null);
@@ -211,35 +221,39 @@ export function App() {
   }, []);
 
   const fullViewportLock = tab === "wiki" || tab === "feeds" || tab === "acp";
+  const isAndroidApp =
+    typeof navigator !== "undefined" && navigator.userAgent.includes("MyWikiAndroid");
 
   return (
     <TooltipProvider delayDuration={300}>
       <div
-        className={`bg-background text-foreground flex flex-col ${
-          fullViewportLock ? "h-screen overflow-hidden" : "min-h-screen"
+        className={`bg-background text-foreground flex flex-col max-w-full overflow-x-hidden ${
+          fullViewportLock ? "h-[100dvh] overflow-hidden" : "min-h-[100dvh]"
         }`}
       >
-        {/* Full-bleed compact IDE Topbar */}
-        <header className="sticky top-0 z-30 h-11 shrink-0 border-b border-border bg-background/95 backdrop-blur-md">
-          <div className="flex h-full w-full items-center justify-between gap-3 px-3">
-            <div className="flex items-center gap-3 min-w-0">
+        {/* Full-bleed compact IDE Topbar (auto-collapses in Focus / Zen writing mode) */}
+        {!focusMode && (
+        <header className="sticky top-0 z-30 h-12 md:h-11 shrink-0 border-b border-border bg-background/95 backdrop-blur-md">
+          <div className="flex h-full w-full items-center justify-between gap-2 px-3">
+            <div className="flex items-center gap-2 md:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => navigate("today")}
                 className="flex items-center gap-2 shrink-0 cursor-pointer"
               >
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-xs">
-                  <Sparkles size={13} />
+                <span className="inline-flex h-7 w-7 md:h-6 md:w-6 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-xs">
+                  <Sparkles size={14} />
                 </span>
                 <div className="text-left leading-none">
-                  <div className="text-xs font-semibold tracking-tight">MyWiki Studio</div>
-                  <div className="text-[10px] text-muted-foreground mt-0.5">
+                  <div className="text-sm md:text-xs font-semibold tracking-tight">MyWiki Studio</div>
+                  <div className="hidden sm:block text-[10px] text-muted-foreground mt-0.5">
                     知识库 · 投研 · 个人助理
                   </div>
                 </div>
               </button>
 
-              <nav aria-label="主导航" className="flex items-center gap-0.5">
+              {!isAndroidApp && (
+              <nav aria-label="主导航" className="hidden md:flex items-center gap-0.5">
                 {TABS.map(({ id, label, icon: Icon }) => {
                   const active = tab === id;
                   return (
@@ -262,18 +276,31 @@ export function App() {
                   );
                 })}
               </nav>
+              )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate("feeds")}
+                className={`md:hidden inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium cursor-pointer ${
+                  tab === "feeds"
+                    ? "border-primary bg-accent text-foreground"
+                    : "border-border bg-card text-muted-foreground"
+                }`}
+              >
+                <Rss size={13} />
+                <span>资讯</span>
+              </button>
               <button
                 type="button"
                 data-testid="topbar-command-btn"
                 onClick={() => setCmdOpen(true)}
-                className="inline-flex h-7 items-center gap-2 rounded-md border border-border bg-card px-2 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
+                className="inline-flex h-8 md:h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 md:px-2 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
               >
-                <Search size={12} />
+                <Search size={13} />
                 <span className="hidden md:inline">命令 / 检索 Vault / 股票...</span>
-                <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">⌘K</kbd>
+                <kbd className="hidden md:inline rounded bg-muted px-1 py-0.5 font-mono text-[10px]">⌘K</kbd>
               </button>
 
               <Popover>
@@ -363,6 +390,34 @@ export function App() {
             </div>
           </div>
         </header>
+        )}
+
+        {/* Mobile Browser Nav Strip (hidden inside native MyWiki Android APK which has its own bottom bar) */}
+        {!isAndroidApp && (
+          <nav
+            aria-label="移动端导航"
+            className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-border bg-card px-2 py-1.5 shrink-0"
+          >
+            {TABS.map(({ id, label, icon: Icon }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => navigate(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "bg-primary text-primary-foreground font-semibold"
+                      : "bg-muted/50 text-muted-foreground"
+                  }`}
+                >
+                  <Icon size={14} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
         {/* Full-bleed Main View */}
         <main
@@ -435,19 +490,21 @@ export function App() {
           )}
         </main>
 
-        {/* Global 24px IDE Bottom Status Bar (Wiki has its own built-in status bar) */}
-        {tab !== "wiki" && (
-          <WorkspaceStatusBar
-            health={health}
-            today={today}
-            vaultCount={vaultFiles.length}
-            theme={theme}
-            colorMode={colorMode}
-            onCycleTheme={cycleTheme}
-            onToggleColorMode={() => setColorMode((c) => (c === "us" ? "cn" : "us"))}
-            onOpenCommandPalette={() => setCmdOpen(true)}
-            onGoInvest={() => navigate("invest")}
-          />
+        {/* Global 24px IDE Bottom Status Bar (desktop only; hidden on Android APK to avoid double bottom bars) */}
+        {tab !== "wiki" && !isAndroidApp && (
+          <div className="hidden md:block">
+            <WorkspaceStatusBar
+              health={health}
+              today={today}
+              vaultCount={vaultFiles.length}
+              theme={theme}
+              colorMode={colorMode}
+              onCycleTheme={cycleTheme}
+              onToggleColorMode={() => setColorMode((c) => (c === "us" ? "cn" : "us"))}
+              onOpenCommandPalette={() => setCmdOpen(true)}
+              onGoInvest={() => navigate("invest")}
+            />
+          </div>
         )}
 
         {/* Global In-App Reader Drawer */}
@@ -486,7 +543,7 @@ export function App() {
         {toast && (
           <div
             role="status"
-            className={`fixed bottom-8 right-4 z-50 rounded-lg border px-3.5 py-2 text-xs shadow-lg rb-enter ${
+            className={`fixed bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-8 z-50 rounded-lg border px-4 py-2.5 text-sm sm:text-xs shadow-xl rb-enter ${
               toast.tone === "err"
                 ? "border-down/50 bg-card text-down"
                 : "border-primary/40 bg-card text-foreground"

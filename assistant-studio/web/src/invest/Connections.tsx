@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, CircleAlert, ExternalLink, Sparkles } from "lucide-react";
+import { Check, CircleAlert, Download, ExternalLink, Image as ImageIcon, RefreshCw, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,14 @@ import type { Workspace } from "./useWorkspace";
 import * as api from "./api";
 import { errorMessage } from "./format";
 import type { AgentStatus } from "./types";
+
+declare global {
+  interface Window {
+    MyWikiBridge?: {
+      setKLineWallpaper?: (mode: string, includeLockscreen: boolean) => void;
+    };
+  }
+}
 
 const LONGBRIDGE_KEYS = [
   "LONGBRIDGE_APP_KEY",
@@ -27,6 +35,27 @@ export function Connections({
   const [agentCode, setAgentCode] = useState("");
   const [agentErr, setAgentErr] = useState("");
   const [agentBusy, setAgentBusy] = useState(false);
+  const [wpBusy, setWpBusy] = useState(false);
+  const [wpVer, setWpVer] = useState(() => Date.now());
+  const [wpMsg, setWpMsg] = useState("");
+
+  const hasNativeWallpaper = Boolean(window.MyWikiBridge?.setKLineWallpaper);
+
+  const refreshWallpaper = async () => {
+    if (wpBusy) return;
+    setWpBusy(true);
+    setWpMsg("");
+    try {
+      const res = await fetch("/api/wallpaper/kline", { method: "POST" });
+      if (!res.ok) throw new Error(`生成失败 (${res.status})`);
+      setWpVer(Date.now());
+      setWpMsg("已用长桥最新行情刷新纳指 / 标普 500 / 伯克希尔 K 线壁纸");
+    } catch (e) {
+      setWpMsg(errorMessage(e));
+    } finally {
+      setWpBusy(false);
+    }
+  };
 
   const missing = new Set(w.health?.longbridge_missing ?? []);
 
@@ -146,6 +175,62 @@ export function Connections({
             </div>
           )}
         </div>
+      </Card>
+
+      {/* Live NASDAQ / S&P 500 / Berkshire K-Line Wallpaper Studio */}
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle>
+            <ImageIcon size={13} className="text-primary" />
+            桌面壁纸 · 纳指 (.IXIC) / 标普 500 (.SPX) / 伯克希尔 (BRK.B) 实时 K 线
+          </CardTitle>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={wpBusy}
+              onClick={() => void refreshWallpaper()}
+            >
+              <RefreshCw size={12} className={wpBusy ? "animate-spin" : ""} />
+              刷新最新 K 线
+            </Button>
+            {hasNativeWallpaper && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => window.MyWikiBridge?.setKLineWallpaper?.("landscape", true)}
+              >
+                一键设为平板桌面+锁屏
+              </Button>
+            )}
+            <a
+              href={`/api/wallpaper/kline.png?mode=landscape&v=${wpVer}`}
+              download="kline-wallpaper-landscape.png"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Download size={12} /> 横屏 PNG
+            </a>
+            <a
+              href={`/api/wallpaper/kline.png?mode=portrait&v=${wpVer}`}
+              download="kline-wallpaper-portrait.png"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Download size={12} /> 竖屏 PNG
+            </a>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2.5 py-3">
+          <div className="overflow-hidden rounded-lg border border-border bg-[#05080F]">
+            <img
+              src={`/api/wallpaper/kline.png?mode=landscape&v=${wpVer}`}
+              alt="NASDAQ / S&P 500 / Berkshire Hathaway K-Line Wallpaper"
+              className="block w-full max-h-[360px] object-contain"
+              loading="lazy"
+            />
+          </div>
+          {wpMsg && <div className="text-[11px] text-muted-foreground">{wpMsg}</div>}
+        </CardContent>
       </Card>
     </div>
   );

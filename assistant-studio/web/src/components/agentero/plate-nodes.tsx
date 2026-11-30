@@ -1,7 +1,7 @@
 import { isOrderedList } from "@platejs/list";
 import { useTodoListElement, useTodoListElementState } from "@platejs/list/react";
 import katex from "katex";
-import type { TEquationElement, TLinkElement, TListElement } from "platejs";
+import { NodeApi, type TEquationElement, type TLinkElement, type TListElement } from "platejs";
 import {
   PlateElement,
   PlateLeaf,
@@ -13,6 +13,7 @@ import {
   type RenderNodeWrapper,
 } from "platejs/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { InlineInkBlock } from "./InlineInkBlock";
 import {
   blockquoteClassName,
   codeBlockCodeClassName,
@@ -88,6 +89,39 @@ export function SearchLeaf(props: PlateLeafProps): ReactNode {
 }
 
 export function CodeBlockElement(props: PlateElementProps): ReactNode {
+  const editor = useEditorRef();
+  const readOnly = useReadOnly();
+  const lang = String((props.element as { lang?: string }).lang ?? "").toLowerCase();
+
+  if (lang === "ink") {
+    const rawJson = NodeApi.string(props.element);
+    return (
+      <PlateElement {...props} className="my-2">
+        <InlineInkBlock
+          rawJson={rawJson}
+          readOnly={readOnly}
+          onSaveJson={(nextJson) => {
+            const path = editor.api.findPath(props.element);
+            if (!path) return;
+            editor.tf.replaceNodes(
+              {
+                type: props.element.type,
+                lang: "ink",
+                children: [{ type: "code_line", children: [{ text: nextJson }] }],
+              } as typeof props.element,
+              { at: path },
+            );
+          }}
+          onDeleteBlock={() => {
+            const path = editor.api.findPath(props.element);
+            if (path) editor.tf.removeNodes({ at: path });
+          }}
+        />
+        <span className="hidden">{props.children}</span>
+      </PlateElement>
+    );
+  }
+
   return (
     <PlateElement {...props} as="pre" className={codeBlockPreClassName}>
       <code className={codeBlockCodeClassName}>{props.children}</code>

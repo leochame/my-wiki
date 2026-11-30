@@ -22,3 +22,5 @@ longbridge.*.log
 texput.log
 .agentero/.trash/
 **/.DS_Store
+mobile/android-app/build/
+mobile/cache/

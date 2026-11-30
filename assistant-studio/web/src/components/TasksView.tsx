@@ -30,7 +30,8 @@ interface TasksViewProps {
   todayDate?: string;
   overdueCount?: number;
   dueTodayCount?: number;
-  upcoming7dCount?: number;
+  upcoming14dCount?: number;
+  defaultScope?: "14d" | "by_task" | "todo" | "all";
   whvLines?: string[];
   whvAlert?: boolean;
   whvBusy?: boolean;
@@ -38,6 +39,13 @@ interface TasksViewProps {
   onRefresh: () => Promise<void>;
   onOpenWiki: (path: string) => void;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
+}
+
+function addDaysToIso(isoDate: string, days: number): string {
+  const dt = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return isoDate;
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
 }
 
 const KANBAN_COLS = [
@@ -60,7 +68,8 @@ export function TasksView({
   todayDate,
   overdueCount = 0,
   dueTodayCount = 0,
-  upcoming7dCount = 0,
+  upcoming14dCount = 0,
+  defaultScope = "14d",
   whvLines = [],
   whvAlert = false,
   whvBusy = false,
@@ -69,8 +78,12 @@ export function TasksView({
   onOpenWiki,
   onNotify,
 }: TasksViewProps) {
-  const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "by_task" | "todo">("all");
+  const [viewMode, setViewMode] = useState<"kanban" | "list">(() =>
+    typeof window !== "undefined" && window.innerWidth < 768 ? "list" : "kanban",
+  );
+  const [sourceFilter, setSourceFilter] = useState<"14d" | "by_task" | "todo" | "all">(
+    todayDate ? defaultScope : "all",
+  );
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -147,17 +160,38 @@ export function TasksView({
     }
   };
 
+  const cutoff14d = useMemo(
+    () => (todayDate ? addDaysToIso(todayDate, 14) : null),
+    [todayDate],
+  );
+
+  const in14dOpenCount = useMemo(() => {
+    if (!cutoff14d) return 0;
+    return tasks.filter(
+      (t) =>
+        t.source === "by_task" &&
+        t.status !== "done" &&
+        t.status !== "cancelled" &&
+        Boolean(t.due && t.due <= cutoff14d),
+    ).length;
+  }, [tasks, cutoff14d]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (sourceFilter !== "all" && t.source !== sourceFilter) return false;
+      if (sourceFilter === "14d") {
+        if (t.source !== "by_task") return false;
+        if (cutoff14d && (!t.due || t.due > cutoff14d)) return false;
+      } else if (sourceFilter !== "all" && t.source !== sourceFilter) {
+        return false;
+      }
       if (q) {
         const hay = `${t.id} ${t.title} ${t.category} ${t.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [tasks, sourceFilter, query]);
+  }, [tasks, sourceFilter, cutoff14d, query]);
 
   const handleResync = async () => {
     setSyncing(true);
@@ -275,7 +309,7 @@ export function TasksView({
             </Badge>
           )}
           <Badge variant="outline" className="text-[10px] py-0 font-mono">
-            今日 {dueTodayCount} · 7天 {upcoming7dCount}
+            今日 {dueTodayCount} · 14天 {upcoming14dCount}
           </Badge>
 
           <div className="relative w-36 sm:w-44">
@@ -294,9 +328,10 @@ export function TasksView({
           <div className="inline-flex rounded border border-border bg-card p-0.5 text-[11px]">
             {(
               [
-                ["all", `全部 ${tasks.length}`],
-                ["by_task", `期限 ${tasks.filter((t) => t.source === "by_task").length}`],
+                ["14d", `近14天 ${in14dOpenCount}`],
+                ["by_task", `全部期限 ${tasks.filter((t) => t.source === "by_task").length}`],
                 ["todo", `长期 ${tasks.filter((t) => t.source === "todo").length}`],
+                ["all", `全部 ${tasks.length}`],
               ] as const
             ).map(([k, lbl]) => (
               <button
@@ -489,11 +524,11 @@ export function TasksView({
 
                 <div
                   data-testid={`kanban-col-${col.key}`}
-                  className="min-h-[210px] max-h-[340px] flex-1 overflow-y-auto divide-y divide-border/50"
+                  className="md:min-h-[210px] md:max-h-[340px] flex-1 overflow-y-auto divide-y divide-border/50"
                 >
                   {colTasks.length === 0 ? (
-                    <div className="flex h-full min-h-[140px] items-center justify-center text-[11px] text-muted-foreground/70">
-                      {isDropTarget ? "松手移入此列" : "拖拽任务至此"}
+                    <div className="flex h-full py-6 md:min-h-[140px] items-center justify-center text-[11px] text-muted-foreground/70">
+                      {isDropTarget ? "松手移入此列" : "暂无任务"}
                     </div>
                   ) : (
                     colTasks.map((t) => {
@@ -620,8 +655,98 @@ export function TasksView({
           })}
         </div>
       ) : (
-        <div className="min-h-[240px] max-h-[370px] flex-1 overflow-auto bg-card">
-          <table className="w-full border-collapse text-xs">
+        <div className="md:min-h-[240px] md:max-h-[370px] flex-1 overflow-auto bg-card">
+          {/* Mobile Card List (<= md): zero wrapped columns, full readable titles */}
+          <div className="divide-y divide-border/60 md:hidden">
+            {filtered.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">当前筛选下暂无任务</div>
+            ) : (
+              filtered.map((t) => {
+                const done = t.status === "done";
+                const overdue = isOverdue(t);
+                return (
+                  <div
+                    key={t.id}
+                    className={`border-l-2 ${priorityBorderClass(t.priority)} px-3 py-2.5 space-y-1.5 ${
+                      overdue ? "bg-down-soft/20" : ""
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === t.id}
+                        onClick={() =>
+                          void handleUpdate(t.id, { status: done ? "todo" : "done" })
+                        }
+                        className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary cursor-pointer"
+                      >
+                        {done ? (
+                          <CheckCircle2 size={16} className="text-up" />
+                        ) : (
+                          <Circle size={16} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenWiki(t.file_path)}
+                        className={`min-w-0 flex-1 text-left text-sm font-medium leading-snug hover:text-primary cursor-pointer ${
+                          done ? "line-through text-muted-foreground" : "text-foreground"
+                        }`}
+                      >
+                        {t.title}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pl-6">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs text-muted-foreground whitespace-nowrap">
+                          {t.id}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busyId === t.id}
+                          onClick={() => handleCycleStatus(t)}
+                          className="rounded border border-border/80 bg-muted/40 px-2 py-0.5 text-xs whitespace-nowrap cursor-pointer"
+                        >
+                          {STATUS_LABELS[t.status] ?? t.status}
+                        </button>
+                        <Badge
+                          variant={
+                            t.priority === "urgent" || t.priority === "high"
+                              ? "down"
+                              : t.priority === "medium"
+                                ? "warn"
+                                : "outline"
+                          }
+                          className="py-0 whitespace-nowrap"
+                        >
+                          {PRIORITY_LABELS[t.priority] ?? t.priority}
+                        </Badge>
+                        {t.due && (
+                          <span
+                            className={`font-mono text-xs whitespace-nowrap ${
+                              overdue ? "text-down font-semibold" : "text-muted-foreground"
+                            }`}
+                          >
+                            {t.due}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openEditDialog(t)}
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                      >
+                        <Pencil size={12} /> 编辑
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Full Table (md+) */}
+          <table className="hidden md:table w-full border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-muted/85 backdrop-blur border-b border-border text-[11px] text-muted-foreground">
               <tr>
                 <th className="px-2.5 py-1.5 text-left font-medium w-16">ID</th>

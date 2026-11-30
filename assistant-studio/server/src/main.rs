@@ -4,6 +4,7 @@ mod db;
 mod feed_catalog;
 mod feeds;
 mod invest;
+mod milestones;
 mod runner;
 mod tasks;
 mod vault;
@@ -30,6 +31,7 @@ use db::{
 use feeds::{AddFeedSourceRequest, ArchiveArticleRequest, FeedManager, ImportOpmlRequest, ReaderResponse};
 use futures_util::{SinkExt, StreamExt};
 use invest::InvestState;
+use milestones::{CreateMilestoneRequest, MilestoneRecord};
 use notify::{EventKind, RecursiveMode, Watcher};
 use reqwest::Client;
 use runner::{
@@ -86,6 +88,8 @@ struct TodayResponse {
     due_today: Vec<TaskRecord>,
     overdue: Vec<TaskRecord>,
     upcoming_7d: Vec<TaskRecord>,
+    upcoming_14d: Vec<TaskRecord>,
+    milestones: Vec<MilestoneRecord>,
     todo_open_count: usize,
     total_open_count: usize,
     brief: TodayBrief,
@@ -118,6 +122,9 @@ async fn today_dashboard(State(state): State<AppState>) -> Result<Json<TodayResp
     let plus_7 = (today_date + chrono::Duration::days(7))
         .format("%Y-%m-%d")
         .to_string();
+    let plus_14 = (today_date + chrono::Duration::days(14))
+        .format("%Y-%m-%d")
+        .to_string();
 
     let (all_tasks, recent_runs, running_scripts, northstar_account, finance_summary, gmail_digest) = tokio::join!(
         state.db.list_tasks(),
@@ -134,6 +141,7 @@ async fn today_dashboard(State(state): State<AppState>) -> Result<Json<TodayResp
     let mut due_today = Vec::new();
     let mut overdue = Vec::new();
     let mut upcoming_7d = Vec::new();
+    let mut upcoming_14d = Vec::new();
     let mut todo_open_count = 0usize;
     let mut total_open_count = 0usize;
 
@@ -152,22 +160,32 @@ async fn today_dashboard(State(state): State<AppState>) -> Result<Json<TodayResp
                 due_today.push(t);
             } else if due < &today_str {
                 overdue.push(t);
-            } else if due <= &plus_7 {
-                upcoming_7d.push(t);
+            } else if due <= &plus_14 {
+                if due <= &plus_7 {
+                    upcoming_7d.push(t.clone());
+                }
+                upcoming_14d.push(t);
             }
         }
     }
 
     let root = state.cfg.vault_root.clone();
-    let brief = tokio::task::spawn_blocking(move || parse_today_brief(&root))
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let (brief, milestones_list) = tokio::task::spawn_blocking(move || {
+        (
+            parse_today_brief(&root),
+            milestones::load_milestones(&root, today_date),
+        )
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     Ok(Json(TodayResponse {
         date: today_str,
         due_today,
         overdue,
         upcoming_7d,
+        upcoming_14d,
+        milestones: milestones_list,
         todo_open_count,
         total_open_count,
         brief,
@@ -213,7 +231,9 @@ async fn update_script_config(
 
 async fn calendar_tasks_ics(State(state): State<AppState>) -> Result<Response, ApiError> {
     let tasks = state.db.list_tasks().await?;
-    let ics = generate_tasks_ics(&tasks);
+    let today_date = Local::now().date_naive();
+    let milestones_list = milestones::load_milestones(&state.cfg.vault_root, today_date);
+    let ics = generate_tasks_ics(&tasks, &milestones_list);
     Ok((
         StatusCode::OK,
         [
@@ -227,6 +247,21 @@ async fn calendar_tasks_ics(State(state): State<AppState>) -> Result<Response, A
         ics,
     )
         .into_response())
+}
+
+async fn list_milestones(State(state): State<AppState>) -> Json<Vec<MilestoneRecord>> {
+    let today_date = Local::now().date_naive();
+    Json(milestones::load_milestones(&state.cfg.vault_root, today_date))
+}
+
+async fn create_milestone(
+    State(state): State<AppState>,
+    Json(req): Json<CreateMilestoneRequest>,
+) -> Result<Json<MilestoneRecord>, ApiError> {
+    let today_date = Local::now().date_naive();
+    Ok(Json(
+        milestones::append_milestone(&state.cfg.vault_root, &state.db, req, today_date).await?,
+    ))
 }
 
 // ---------- Tasks ----------
@@ -530,8 +565,17 @@ async fn delete_acp_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    state.acp.evict_session(&id).await;
     state.db.delete_acp_session(id).await?;
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn cancel_acp_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Json<Value> {
+    let cancelled = state.acp.cancel_session(&id);
+    Json(json!({ "ok": true, "cancelled": cancelled }))
 }
 
 async fn list_acp_events(
@@ -551,6 +595,7 @@ async fn revert_acp_session(
     Path(id): Path<String>,
     Json(req): Json<RevertAcpRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    state.acp.evict_session(&id).await;
     let deleted = state
         .db
         .revert_acp_session_from_event(id.clone(), req.from_event_id)
@@ -585,6 +630,12 @@ async fn handle_acp_ws(socket: WebSocket, state: AppState, session_id: String) {
         let Message::Text(text) = msg else {
             continue;
         };
+        if let Ok(val) = serde_json::from_str::<Value>(&text) {
+            if val.get("type").and_then(Value::as_str) == Some("cancel") {
+                state.acp.cancel_session(&session_id);
+                continue;
+            }
+        }
         let Ok(req) = serde_json::from_str::<PromptRequest>(&text) else {
             let _ = ws_tx
                 .send(Message::Text(
@@ -603,14 +654,44 @@ async fn handle_acp_ws(socket: WebSocket, state: AppState, session_id: String) {
             let _ = acp.run_prompt_streaming(&sid, req, tx).await;
         });
 
-        while let Some(frame) = rx.recv().await {
-            if let Ok(payload) = serde_json::to_string(&frame) {
-                if ws_tx.send(Message::Text(payload.into())).await.is_err() {
-                    break;
+        let mut ws_closed = false;
+        loop {
+            tokio::select! {
+                maybe_frame = rx.recv() => {
+                    let Some(frame) = maybe_frame else {
+                        break;
+                    };
+                    if let Ok(payload) = serde_json::to_string(&frame) {
+                        if ws_tx.send(Message::Text(payload.into())).await.is_err() {
+                            state.acp.cancel_session(&session_id);
+                            ws_closed = true;
+                            break;
+                        }
+                    }
+                }
+                maybe_in = ws_rx.next() => {
+                    match maybe_in {
+                        Some(Ok(Message::Text(cmd_text))) => {
+                            if let Ok(val) = serde_json::from_str::<Value>(&cmd_text) {
+                                if val.get("type").and_then(Value::as_str) == Some("cancel") {
+                                    state.acp.cancel_session(&session_id);
+                                }
+                            }
+                        }
+                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => {
+                            state.acp.cancel_session(&session_id);
+                            ws_closed = true;
+                            break;
+                        }
+                        _ => {}
+                    }
                 }
             }
         }
         let _ = worker.await;
+        if ws_closed {
+            break;
+        }
     }
 }
 
@@ -670,6 +751,62 @@ fn spawn_vault_watcher(vault_root: PathBuf, db: Database) {
     });
 }
 
+#[derive(Deserialize)]
+struct WallpaperQuery {
+    mode: Option<String>,
+}
+
+async fn generate_kline_wallpaper(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    let script = state
+        .cfg
+        .vault_root
+        .join("mobile/scripts/generate_kline_wallpaper.py");
+    if !script.exists() {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "K 线壁纸生成脚本不存在".into(),
+        ));
+    }
+    let out = tokio::process::Command::new(&state.cfg.python_bin)
+        .arg(&script)
+        .arg("--mode")
+        .arg("both")
+        .current_dir(&state.cfg.vault_root)
+        .env("LONGBRIDGE_REGION", "global")
+        .output()
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("执行失败: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            if err.is_empty() { "生成壁纸失败".into() } else { err },
+        ));
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let parsed: Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|_| json!({ "ok": true }));
+    Ok(Json(parsed))
+}
+
+async fn serve_kline_wallpaper_png(
+    State(state): State<AppState>,
+    Query(q): Query<WallpaperQuery>,
+) -> Result<Response, ApiError> {
+    let mode = if matches!(q.mode.as_deref(), Some("portrait")) {
+        "portrait"
+    } else {
+        "landscape"
+    };
+    let path = state
+        .cfg
+        .vault_root
+        .join(format!("mobile/cache/wallpapers/kline-wallpaper-{mode}.png"));
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|_| ApiError(StatusCode::NOT_FOUND, "壁纸尚未生成，请先点击刷新".into()))?;
+    Ok(([(header::CONTENT_TYPE, "image/png")], bytes).into_response())
+}
+
 fn build_router(state: AppState, invest_state: InvestState, static_dir: PathBuf) -> Router {
     let api = Router::new()
         .route("/health", get(health))
@@ -682,6 +819,7 @@ fn build_router(state: AppState, invest_state: InvestState, static_dir: PathBuf)
         )
         .route("/scripts/{key}/run", post(run_script))
         .route("/calendar/tasks.ics", get(calendar_tasks_ics))
+        .route("/milestones", get(list_milestones).post(create_milestone))
         .route("/tasks", get(list_tasks).post(create_task))
         .route("/tasks/resync", post(resync_tasks))
         .route("/tasks/{id}", patch(update_task))
@@ -712,7 +850,10 @@ fn build_router(state: AppState, invest_state: InvestState, static_dir: PathBuf)
         .route("/acp/sessions/{id}", delete(delete_acp_session))
         .route("/acp/sessions/{id}/events", get(list_acp_events))
         .route("/acp/sessions/{id}/revert", post(revert_acp_session))
+        .route("/acp/sessions/{id}/cancel", post(cancel_acp_session))
         .route("/acp/sessions/{id}/prompt", post(prompt_acp_rest))
+        .route("/wallpaper/kline", post(generate_kline_wallpaper))
+        .route("/wallpaper/kline.png", get(serve_kline_wallpaper_png))
         .with_state(state.clone())
         .merge(invest::invest_router(invest_state));
 

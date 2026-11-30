@@ -16,6 +16,7 @@ use crate::{
     config::find_binary,
     db::{Database, FeedItemRecord, ScriptRunRecord, TaskRecord},
     feeds::FeedManager,
+    milestones::MilestoneRecord,
     tasks::sync_tasks_to_db,
     vault::{atomic_write, full_reindex, index_single_file},
     ApiError,
@@ -326,12 +327,14 @@ impl ScriptRunner {
             ));
         }
 
-        let bin = find_binary("claude", Some("CLAUDE_BIN")).ok_or_else(|| {
-            ApiError(
+        let gemini_bin = find_binary("gemini", Some("ACP_GEMINI_BIN"));
+        let claude_bin = find_binary("claude", Some("CLAUDE_BIN"));
+        if gemini_bin.is_none() && claude_bin.is_none() {
+            return Err(ApiError(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "未找到本机 claude CLI，无法调用 Agent 总结金融资讯".into(),
-            )
-        })?;
+                "未找到本机 gemini CLI（npm i -g @google/gemini-cli）或 claude CLI，无法调用 Agent 总结金融资讯".into(),
+            ));
+        }
 
         let mut feed_lines = String::new();
         for (idx, it) in items.iter().enumerate() {
@@ -380,19 +383,49 @@ impl ScriptRunner {
             count = items.len()
         );
 
-        let mut cmd = Command::new(bin);
-        cmd.current_dir(&self.vault_root)
-            .arg("-p")
-            .arg("--permission-mode")
-            .arg("plan")
-            .arg("--output-format")
-            .arg("text")
-            .arg(&prompt);
+        // Default CLI: prefer Claude Code CLI (using local ~/.claude/settings.json DeepSeek config), fall back to Gemini CLI
+        let (engine_label, mut cmd) = if let Some(bin) = claude_bin {
+            let mut c = Command::new(bin);
+            c.current_dir(&self.vault_root)
+                .arg("-p")
+                .arg(&prompt)
+                .arg("--output-format")
+                .arg("text")
+                .arg("--tools")
+                .arg("");
+            if let Some(home) = std::env::var_os("HOME") {
+                let settings_path = PathBuf::from(home).join(".claude/settings.json");
+                if let Ok(raw) = fs::read_to_string(settings_path) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        if let Some(map) = val.get("env").and_then(|v| v.as_object()) {
+                            for (k, v) in map {
+                                if let Some(s) = v.as_str() {
+                                    c.env(k, s);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            ("Claude Code CLI (DeepSeek)".to_string(), c)
+        } else {
+            let bin = gemini_bin.expect("checked above");
+            let model = crate::acp::configured_gemini_model();
+            let mut c = Command::new(bin);
+            c.current_dir(&self.vault_root)
+                .arg("--model")
+                .arg(&model)
+                .arg("-p")
+                .arg(&prompt)
+                .arg("--output-format")
+                .arg("text");
+            (format!("Gemini CLI ({model})"), c)
+        };
 
         let out = timeout(Duration::from_secs(120), cmd.output())
             .await
-            .map_err(|_| ApiError(StatusCode::GATEWAY_TIMEOUT, "Claude Agent 总结金融资讯超时".into()))?
-            .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("启动 claude 失败: {e}")))?;
+            .map_err(|_| ApiError(StatusCode::GATEWAY_TIMEOUT, format!("{engine_label} 总结金融资讯超时")))?
+            .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("启动 {engine_label} 失败: {e}")))?;
 
         let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -400,9 +433,9 @@ impl ScriptRunner {
             return Err(ApiError(
                 StatusCode::BAD_GATEWAY,
                 if stderr.is_empty() {
-                    "Claude Agent 未返回有效金融简报内容".into()
+                    format!("{engine_label} 未返回有效金融简报内容")
                 } else {
-                    format!("Claude Agent 总结失败: {stderr}")
+                    format!("{engine_label} 总结失败: {stderr}")
                 },
             ));
         }
@@ -809,16 +842,23 @@ impl ScriptRunner {
 }
 
 /// Generate a standard RFC 5545 VCALENDAR feed for Apple Calendar / Google Calendar subscription.
-pub fn generate_tasks_ics(tasks: &[TaskRecord]) -> String {
+pub fn generate_tasks_ics(tasks: &[TaskRecord], milestones: &[MilestoneRecord]) -> String {
     let now_stamp = Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
     let mut lines = vec![
         "BEGIN:VCALENDAR".to_string(),
         "VERSION:2.0".to_string(),
         "PRODID:-//MyWiki Studio//Tasks Calendar//ZH".to_string(),
-        "X-WR-CALNAME:MyWiki 任务".to_string(),
+        "X-WR-CALNAME:MyWiki 任务与重要节点".to_string(),
         "X-WR-TIMEZONE:Asia/Shanghai".to_string(),
         "CALSCALE:GREGORIAN".to_string(),
     ];
+
+    let esc = |s: &str| {
+        s.replace('\\', "\\\\")
+            .replace('\n', "\\n")
+            .replace(',', "\\,")
+            .replace(';', "\\;")
+    };
 
     for t in tasks {
         let Some(ref due) = t.due else {
@@ -834,12 +874,6 @@ pub fn generate_tasks_ics(tasks: &[TaskRecord]) -> String {
         } else {
             format!("[{}] {}", t.id, t.title)
         };
-        let esc = |s: &str| {
-            s.replace('\\', "\\\\")
-                .replace('\n', "\\n")
-                .replace(',', "\\,")
-                .replace(';', "\\;")
-        };
         let desc = format!(
             "状态: {} | 优先级: {} | 分类: {}\\n文件: {}\\n[mywiki:{}]",
             t.status, t.priority, t.category, t.file_path, t.id
@@ -852,6 +886,37 @@ pub fn generate_tasks_ics(tasks: &[TaskRecord]) -> String {
         lines.push(format!("SUMMARY:{}", esc(&summary)));
         lines.push(format!("DESCRIPTION:{}", esc(&desc)));
         lines.push(format!("STATUS:{}", if done { "CANCELLED" } else { "CONFIRMED" }));
+        lines.push("END:VEVENT".into());
+    }
+
+    for m in milestones {
+        let Ok(d) = chrono::NaiveDate::parse_from_str(m.date.trim(), "%Y-%m-%d") else {
+            continue;
+        };
+        let next_d = d + chrono::Duration::days(1);
+        let tag_prefix = if m.tag.is_empty() {
+            "[重要节点]".to_string()
+        } else {
+            format!("[重要节点·{}]", m.tag)
+        };
+        let summary = format!("{tag_prefix} {}", m.title);
+        let desc = format!(
+            "类型: {} | 非任务重要时间点\\n说明: {}\\n文件: {}",
+            m.kind, m.notes, m.file_path
+        );
+        lines.push("BEGIN:VEVENT".into());
+        lines.push(format!("UID:mywiki-milestone-{}-{}@local", m.date, m.id.to_lowercase()));
+        lines.push(format!("DTSTAMP:{now_stamp}"));
+        lines.push(format!("DTSTART;VALUE=DATE:{}", d.format("%Y%m%d")));
+        lines.push(format!("DTEND;VALUE=DATE:{}", next_d.format("%Y%m%d")));
+        lines.push(format!("SUMMARY:{}", esc(&summary)));
+        lines.push(format!("DESCRIPTION:{}", esc(&desc)));
+        lines.push("STATUS:CONFIRMED".into());
+        lines.push("BEGIN:VALARM".into());
+        lines.push("TRIGGER:-P1D".into());
+        lines.push("ACTION:DISPLAY".into());
+        lines.push(format!("DESCRIPTION:明日重要节点：{}", esc(&m.title)));
+        lines.push("END:VALARM".into());
         lines.push("END:VEVENT".into());
     }
 
@@ -1009,7 +1074,7 @@ mod tests {
             notes: "".into(),
             updated_at: "".into(),
         }];
-        let ics = generate_tasks_ics(&tasks);
+        let ics = generate_tasks_ics(&tasks, &[]);
         assert!(ics.contains("BEGIN:VCALENDAR"));
         assert!(ics.contains("DTSTART;VALUE=DATE:20261201"));
         assert!(ics.contains("DTEND;VALUE=DATE:20261202"));

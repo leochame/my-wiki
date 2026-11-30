@@ -8,9 +8,11 @@ import {
   ChevronRight,
   ExternalLink,
   FileText,
+  Flag,
   ListPlus,
   Mail,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Settings2,
@@ -18,9 +20,9 @@ import {
   Terminal,
   TrendingUp,
 } from "lucide-react";
-import { createTask, getScriptStatus, runScript } from "@/lib/api";
+import { createMilestone, createTask, getScriptStatus, runScript } from "@/lib/api";
 import { displayTime, errorMessage, moneyUsd, signedUsd } from "@/lib/format";
-import type { ScriptRunRecord, TaskRecord, TodayResponse } from "@/types";
+import type { MilestoneRecord, ScriptRunRecord, TaskRecord, TodayResponse } from "@/types";
 import { SpotlightCard } from "@/components/reactbits/SpotlightCard";
 import { RollingNumber } from "@/components/reactbits/RollingNumber";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +60,39 @@ function companyToneClass(company: string): string {
   if (c.includes("intel")) return "border-cyan-500/40 text-cyan-600 dark:text-cyan-400";
   if (c.includes("ebay")) return "border-orange-500/40 text-orange-600 dark:text-orange-400";
   return "";
+}
+
+function milestoneKindMeta(kind: string): { label: string; border: string; badge: "up" | "down" | "warn" | "outline" } {
+  switch (kind) {
+    case "catalyst":
+      return { label: "催化", border: "border-l-up", badge: "up" };
+    case "risk":
+      return { label: "预警", border: "border-l-down", badge: "down" };
+    case "window":
+      return { label: "窗口", border: "border-l-warn", badge: "warn" };
+    default:
+      return { label: "节点", border: "border-l-primary", badge: "outline" };
+  }
+}
+
+function milestoneCountdownLabel(m: MilestoneRecord): {
+  text: string;
+  variant: "down" | "warn" | "default" | "outline";
+  rowTint: string;
+} {
+  if (m.days_until === 0) {
+    return { text: "🔥 今天", variant: "down", rowTint: "bg-down-soft/45" };
+  }
+  if (m.days_until > 0 && m.days_until <= 3) {
+    return { text: `临近 · ${m.days_until}天`, variant: "warn", rowTint: "bg-warn-soft/40" };
+  }
+  if (m.days_until > 3 && m.days_until <= 14) {
+    return { text: `14天内 · ${m.days_until}天`, variant: "default", rowTint: "bg-primary/5" };
+  }
+  if (m.days_until > 14) {
+    return { text: `还有 ${m.days_until} 天`, variant: "outline", rowTint: "" };
+  }
+  return { text: `已过 ${Math.abs(m.days_until)} 天`, variant: "outline", rowTint: "opacity-60" };
 }
 
 function addDaysIso(days: number): string {
@@ -98,6 +133,16 @@ export function TodayDashboard({
   const [expandedMailId, setExpandedMailId] = useState<string | null>(null);
   const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
 
+  // Key Dates / Milestones (non-task) filter & quick-add dialog
+  const [milestoneScope, setMilestoneScope] = useState<"upcoming" | "14d" | "all">("upcoming");
+  const [milestoneDialogOpen, setMilestoneDialogOpen] = useState(false);
+  const [msDate, setMsDate] = useState(() => addDaysIso(7));
+  const [msTitle, setMsTitle] = useState("");
+  const [msKind, setMsKind] = useState("catalyst");
+  const [msTag, setMsTag] = useState("ANT");
+  const [msNotes, setMsNotes] = useState("");
+  const [msSaving, setMsSaving] = useState(false);
+
   useEffect(() => {
     setServerRunning(today?.running_scripts ?? []);
   }, [today?.running_scripts]);
@@ -123,6 +168,7 @@ export function TodayDashboard({
     openLogOnFinish = false,
   ) => {
     if (isScriptRunning(key)) return;
+    onNotify(`正在执行「${label}」，请稍候...`);
     setBusyScripts((prev) => {
       const next = new Set(prev);
       next.add(key);
@@ -207,6 +253,29 @@ export function TodayDashboard({
     }
   };
 
+  const handleCreateMilestone = async () => {
+    if (!msDate.trim() || !msTitle.trim()) return;
+    setMsSaving(true);
+    try {
+      const created = await createMilestone({
+        date: msDate.trim(),
+        title: msTitle.trim(),
+        kind: msKind,
+        tag: msTag.trim(),
+        notes: msNotes.trim(),
+      });
+      setMilestoneDialogOpen(false);
+      setMsTitle("");
+      setMsNotes("");
+      await onRefresh();
+      onNotify(`已标记重要时间点 ${created.date}（写入 task/milestones.md，不进任务看板）`);
+    } catch (e) {
+      onNotify(errorMessage(e), "err");
+    } finally {
+      setMsSaving(false);
+    }
+  };
+
   // Flatten Gmail unread emails + smart promo filter
   const gmailEmails = useMemo(() => {
     if (!today?.gmail_digest?.accounts) return [];
@@ -272,6 +341,16 @@ export function TodayDashboard({
   const unreadCount = today.gmail_digest?.total_unread ?? gmailEmails.length;
   const totalJobs = today.job_watch?.total_jobs ?? 0;
   const newJobs = today.job_watch?.total_new ?? 0;
+  const upcoming14dList = today.upcoming_14d ?? today.upcoming_7d ?? [];
+  const allMilestones = today.milestones ?? [];
+  const imminentMilestones = allMilestones.filter(
+    (m) => m.days_until >= 0 && m.days_until <= 14,
+  );
+  const visibleMilestones = allMilestones.filter((m) => {
+    if (milestoneScope === "14d") return m.days_until >= 0 && m.days_until <= 14;
+    if (milestoneScope === "upcoming") return m.days_until >= 0;
+    return true;
+  });
 
   const primaryScripts = today.scripts.filter((s) => PRIMARY_SCRIPT_KEYS.has(s.key));
   const utilityScripts = today.scripts.filter((s) => !PRIMARY_SCRIPT_KEYS.has(s.key));
@@ -309,7 +388,7 @@ export function TodayDashboard({
             )}
           </div>
           <div className="mt-0.5 text-[10px] text-muted-foreground font-mono">
-            今日 {today.due_today.length} · 7天 {today.upcoming_7d.length} · 长期 {today.todo_open_count}
+            今日 {today.due_today.length} · 14天 {upcoming14dList.length} · 长期 {today.todo_open_count}
           </div>
         </SpotlightCard>
 
@@ -422,6 +501,129 @@ export function TodayDashboard({
         </SpotlightCard>
       </div>
 
+      {/* ── KEY DATES / MILESTONES STRIP (Non-Task Reminders, Auto-Highlighted When Approaching) ── */}
+      <section
+        data-testid="key-milestones-strip"
+        className="border-b border-border bg-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/25 px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Flag size={12} className="text-primary" />
+              重要时间点
+            </span>
+            <Badge variant="outline" className="text-[10px] py-0 text-muted-foreground">
+              非任务 · 到期自动标记
+            </Badge>
+            {imminentMilestones.length > 0 && (
+              <Badge variant="warn" className="text-[10px] py-0 font-mono">
+                14天内 {imminentMilestones.length} 个临近
+              </Badge>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex rounded border border-border bg-card p-0.5 text-[10px]">
+              {(
+                [
+                  ["upcoming", `未过 ${allMilestones.filter((m) => m.days_until >= 0).length}`],
+                  ["14d", `14天内 ${imminentMilestones.length}`],
+                  ["all", `全部 ${allMilestones.length}`],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setMilestoneScope(k)}
+                  className={`rounded-xs px-1.5 py-0.5 font-medium transition-colors cursor-pointer ${
+                    milestoneScope === k
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => onOpenWiki("task/milestones.md")}
+              title="在文档编辑器中直接修改 task/milestones.md"
+            >
+              <FileText size={10} /> milestones.md
+            </Button>
+            <Button
+              size="xs"
+              onClick={() => setMilestoneDialogOpen(true)}
+              data-testid="add-milestone-btn"
+            >
+              <Plus size={10} /> 标记时间点
+            </Button>
+          </div>
+        </div>
+
+        {visibleMilestones.length === 0 ? (
+          <div className="px-3 py-3 text-[11px] text-muted-foreground">
+            {milestoneScope === "14d"
+              ? "未来 14 天内暂无临近的重要时间点（可切换到「未过」查看更远期节点，如 12 月 ANT 窗口）。"
+              : "暂无记录的重要时间点，点击右上角「标记时间点」即可写入 task/milestones.md。"}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-px bg-border">
+            {visibleMilestones.map((m) => {
+              const kindMeta = milestoneKindMeta(m.kind);
+              const cd = milestoneCountdownLabel(m);
+              return (
+                <div
+                  key={`${m.date}-${m.id}`}
+                  data-testid="milestone-card"
+                  title={m.notes ? `${m.title}\n\n${m.notes}` : m.title}
+                  className={`flex flex-col justify-between bg-card border-l-2 ${kindMeta.border} ${cd.rowTint} px-3 py-2 space-y-1.5 hover:bg-muted/30 transition-colors`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                        {m.date}
+                      </span>
+                      <Badge variant={cd.variant} className="text-[9px] py-0 font-mono">
+                        {cd.text}
+                      </Badge>
+                    </div>
+                    <div className="text-xs font-semibold leading-snug text-foreground line-clamp-2">
+                      {m.title}
+                    </div>
+                    {m.notes && (
+                      <p className="text-[10px] leading-relaxed text-muted-foreground line-clamp-2">
+                        {m.notes}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-1 pt-0.5">
+                    <div className="flex items-center gap-1">
+                      <Badge variant={kindMeta.badge} className="text-[9px] py-0">
+                        {kindMeta.label}
+                      </Badge>
+                      {m.tag && (
+                        <Badge variant="outline" className="text-[9px] py-0 font-mono">
+                          {m.tag}
+                        </Badge>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenWiki(m.file_path)}
+                      className="text-[10px] text-muted-foreground hover:text-primary cursor-pointer"
+                    >
+                      详情
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* ── MAJOR MODULE 1 (UP FRONT): Linear Drag-Drop Kanban + 2-Tier Script Command Deck ── */}
       <div className="grid lg:grid-cols-12 gap-px bg-border border-b border-border">
         {/* Left 8 cols: Unified Tasks Kanban (+ WHV strip + collapsible Done rail) */}
@@ -431,7 +633,8 @@ export function TodayDashboard({
             todayDate={today.date}
             overdueCount={today.overdue.length}
             dueTodayCount={today.due_today.length}
-            upcoming7dCount={today.upcoming_7d.length}
+            upcoming14dCount={upcoming14dList.length}
+            defaultScope="14d"
             whvLines={today.brief.whv_lines}
             whvAlert={today.brief.whv_alert}
             whvBusy={isScriptRunning("whv")}
@@ -466,7 +669,7 @@ export function TodayDashboard({
           </CardHeader>
 
           {/* Tier 1: Top 2 Primary Action Hero Tiles */}
-          <div className="grid grid-cols-2 gap-px bg-border border-b border-border">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border border-b border-border">
             {primaryScripts.map((sc) => {
               const running = isScriptRunning(sc.key);
               const lastRun = today.recent_runs.find((r) => r.script_key === sc.key);
@@ -1105,6 +1308,81 @@ export function TodayDashboard({
           )}
         </Card>
       </div>
+
+      {/* Quick-add Key Date / Milestone Dialog (Non-task, writes to task/milestones.md) */}
+      <Dialog open={milestoneDialogOpen} onOpenChange={setMilestoneDialogOpen}>
+        <DialogContent title="标记重要时间点（非任务）" className="w-[min(480px,calc(100%-24px))]">
+          <div className="space-y-3 text-xs">
+            <p className="text-[11px] text-muted-foreground">
+              记录到 <code>task/milestones.md</code>，不会混入任务看板；临近 14 天内会在首页、<code>today.md</code> 与 <code>.ics</code> 日历中自动高亮提醒。
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="text-[11px] text-muted-foreground">日期 (YYYY-MM-DD)</label>
+                <Input
+                  type="date"
+                  value={msDate}
+                  onChange={(e) => setMsDate(e.target.value)}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-muted-foreground">类型</label>
+                <select
+                  value={msKind}
+                  onChange={(e) => setMsKind(e.target.value)}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                >
+                  <option value="catalyst">催化 (catalyst)</option>
+                  <option value="risk">风险预警 (risk)</option>
+                  <option value="window">窗口期 (window)</option>
+                  <option value="event">常规节点 (event)</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] text-muted-foreground">标题</label>
+              <Input
+                value={msTitle}
+                onChange={(e) => setMsTitle(e.target.value)}
+                placeholder="如：ANT 纳指 100 年度调整生效"
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] text-muted-foreground">标签（可选）</label>
+              <Input
+                value={msTag}
+                onChange={(e) => setMsTag(e.target.value)}
+                placeholder="如：ANT / 宏观 / WHV"
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] text-muted-foreground">补充说明（可选）</label>
+              <textarea
+                rows={3}
+                value={msNotes}
+                onChange={(e) => setMsNotes(e.target.value)}
+                placeholder="核心影响、触发条件或届时应对策略..."
+                className="w-full rounded-md border border-input bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" size="sm" onClick={() => setMilestoneDialogOpen(false)}>
+                取消
+              </Button>
+              <Button
+                size="sm"
+                disabled={msSaving || !msDate.trim() || !msTitle.trim()}
+                onClick={() => void handleCreateMilestone()}
+              >
+                {msSaving ? "写入中..." : "保存到 milestones.md"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Script Settings Dialog */}
       <ScriptConfigDialog open={configOpen} onOpenChange={setConfigOpen} onNotify={onNotify} />

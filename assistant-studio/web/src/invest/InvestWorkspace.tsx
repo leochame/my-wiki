@@ -27,8 +27,8 @@ import { useWorkspace } from "./useWorkspace";
 import { Watchlist } from "./Watchlist";
 
 const SUB_TABS = [
-  { id: "terminal", label: "行情", icon: Compass },
   { id: "portfolio", label: "持仓", icon: Wallet },
+  { id: "terminal", label: "行情", icon: Compass },
   { id: "agent", label: "AI 投研", icon: Sparkles },
   { id: "connections", label: "连接", icon: Settings2 },
 ] as const;
@@ -43,7 +43,7 @@ interface InvestWorkspaceProps {
 }
 
 export function InvestWorkspace({
-  initialSubView = "terminal",
+  initialSubView = "portfolio",
   initialSymbol,
   onConsumeInitialSymbol,
   onOpenFinanceFeeds,
@@ -209,16 +209,16 @@ export function InvestWorkspace({
               />
             </div>
             <div className="order-1 lg:order-2 flex flex-col gap-px bg-border min-w-0">
+              <HoldingsQuickCard
+                workspace={w}
+                onSelectSymbol={(sym) => w.setSymbol(sym)}
+                onOpenPortfolio={() => setSubView("portfolio")}
+              />
               <MarketPanel
                 workspace={w}
                 onAdd={openAddModal}
                 onConnect={() => setSubView("connections")}
                 onOpenAgent={() => setSubView("agent")}
-              />
-              <HoldingsQuickCard
-                workspace={w}
-                onSelectSymbol={(sym) => w.setSymbol(sym)}
-                onOpenPortfolio={() => setSubView("portfolio")}
               />
             </div>
           </div>

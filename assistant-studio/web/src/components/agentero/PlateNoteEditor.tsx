@@ -20,6 +20,7 @@ import {
   Link,
   List,
   ListOrdered,
+  PenTool,
   Quote,
   Radical,
   Search,
@@ -43,12 +44,14 @@ import {
   editorTextStyle,
 } from "./editor-surface";
 import { joinNoteFrontmatter, splitNoteFrontmatter } from "./frontmatter";
+import { createEmptyInkJson } from "./InlineInkBlock";
 import { noteFindPlugin, notePlugins } from "./plate-kit";
 
 export interface PlateNoteHandle {
   insertAtCursor: (markdown: string) => void;
   replaceSelection: (markdown: string) => void;
   appendToEnd: (markdown: string) => void;
+  insertInkBlock: (height?: number) => void;
 }
 
 interface PlateNoteEditorProps {
@@ -58,6 +61,8 @@ interface PlateNoteEditorProps {
   onAskAgentSelection?: (selectedText: string) => void;
   onOpenUrl?: (url: string, title?: string) => void;
   onOpenWikilink?: (target: string) => void;
+  hideFormatBar?: boolean;
+  keyboardLocked?: boolean;
 }
 
 /**
@@ -144,6 +149,8 @@ export const PlateNoteEditor = forwardRef<PlateNoteHandle, PlateNoteEditorProps>
       onAskAgentSelection,
       onOpenUrl,
       onOpenWikilink,
+      hideFormatBar = false,
+      keyboardLocked = false,
     },
     ref,
   ) {
@@ -155,6 +162,7 @@ export const PlateNoteEditor = forwardRef<PlateNoteHandle, PlateNoteEditorProps>
     const [fmOpen, setFmOpen] = useState(false);
     const [findOpen, setFindOpen] = useState(false);
     const [sourceMode, setSourceMode] = useState(false);
+    const [formatBarCollapsed, setFormatBarCollapsed] = useState(false);
     const [selectedText, setSelectedText] = useState("");
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -208,12 +216,21 @@ export const PlateNoteEditor = forwardRef<PlateNoteHandle, PlateNoteEditorProps>
       onChange(joinNoteFrontmatter(fmRef.current, next));
     };
 
+    const insertInlineInk = (height = 540) => {
+      const dark =
+        typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+      const inkJson = createEmptyInkJson(dark, height);
+      const mdBlock = "```ink\n" + inkJson + "\n```";
+      applySnippetToPlate(mdBlock, "insert");
+    };
+
     useImperativeHandle(
       ref,
       () => ({
         insertAtCursor: (md) => applySnippetToPlate(md, "insert"),
         replaceSelection: (md) => applySnippetToPlate(md, "replace"),
         appendToEnd: (md) => applySnippetToPlate(md, "append"),
+        insertInkBlock: (h) => insertInlineInk(h),
       }),
       [editor, sourceMode, value],
     );
@@ -268,14 +285,28 @@ export const PlateNoteEditor = forwardRef<PlateNoteHandle, PlateNoteEditorProps>
           className="@container/editor relative flex min-h-0 flex-1 flex-col overflow-hidden"
           style={editorTextStyle}
         >
-          {/* Agentero-DSH Toolbar */}
-          <NoteFormatBar
-            sourceMode={sourceMode}
-            selectedText={selectedText}
-            onToggleSource={handleToggleSource}
-            onAskAgentSelection={onAskAgentSelection}
-            onFind={() => setFindOpen((v) => !v)}
-          />
+          {/* Agentero-DSH Collapsible Format Bar */}
+          {!hideFormatBar && !formatBarCollapsed ? (
+            <NoteFormatBar
+              sourceMode={sourceMode}
+              selectedText={selectedText}
+              onToggleSource={handleToggleSource}
+              onAskAgentSelection={onAskAgentSelection}
+              onFind={() => setFindOpen((v) => !v)}
+              onInsertInk={() => insertInlineInk(540)}
+              onCollapseBar={() => setFormatBarCollapsed(true)}
+            />
+          ) : !hideFormatBar ? (
+            <div className="flex shrink-0 items-center justify-end border-b border-border/50 bg-muted/10 px-2 py-0.5">
+              <button
+                type="button"
+                onClick={() => setFormatBarCollapsed(false)}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+              >
+                <ChevronDown size={10} /> 展开格式栏
+              </button>
+            </div>
+          ) : null}
 
           {findOpen && !sourceMode ? (
             <FindBar onClose={() => setFindOpen(false)} />
@@ -330,8 +361,24 @@ export const PlateNoteEditor = forwardRef<PlateNoteHandle, PlateNoteEditorProps>
 
               <PlateContent
                 data-testid="wiki-wysiwyg-editor"
-                className={`${editorClassName} ${editorContentClassName} h-auto!`}
+                inputMode={keyboardLocked ? "none" : undefined}
+                className={`${editorClassName} ${editorContentClassName} h-auto! ${
+                  keyboardLocked ? "caret-transparent select-none" : ""
+                }`}
                 placeholder="输入正文，支持 Markdown 快捷键（# 标题、- [ ] 待办、$$ 公式、``` 代码块），⌘F 查找替换，⌘L 引用到右侧 Agent..."
+                onFocus={(event) => {
+                  if (keyboardLocked) {
+                    (event.currentTarget as HTMLElement).blur();
+                  }
+                }}
+                onMouseDown={(event) => {
+                  if (keyboardLocked) {
+                    const target = event.target as HTMLElement | null;
+                    if (!target?.closest('[data-testid="inline-feishu-canvas"]') && !target?.closest("a")) {
+                      event.preventDefault();
+                    }
+                  }
+                }}
                 onClick={(event) => {
                   const target = event.target as HTMLElement | null;
                   const anchor = target?.closest("a");
@@ -380,12 +427,16 @@ function NoteFormatBar({
   onToggleSource,
   onAskAgentSelection,
   onFind,
+  onInsertInk,
+  onCollapseBar,
 }: {
   sourceMode: boolean;
   selectedText: string;
   onToggleSource: () => void;
   onAskAgentSelection?: (selectedText: string) => void;
   onFind: () => void;
+  onInsertInk: () => void;
+  onCollapseBar: () => void;
 }): ReactNode {
   const editor = useEditorRef();
   const run = (apply: () => void): void => {
@@ -455,9 +506,15 @@ function NoteFormatBar({
           >
             <Radical size={13} />
           </FmtBtn>
+          <FmtBtn label="在当前段落插入内嵌手写块（无独立图片）" onClick={onInsertInk}>
+            <PenTool size={13} />
+          </FmtBtn>
           <span aria-hidden className="mx-1 h-3.5 w-px bg-border" />
           <FmtBtn label="查找与替换 (⌘F)" onClick={onFind}>
             <Search size={13} />
+          </FmtBtn>
+          <FmtBtn label="收起格式栏" onClick={onCollapseBar}>
+            <ChevronDown size={13} className="rotate-180" />
           </FmtBtn>
         </div>
       ) : (

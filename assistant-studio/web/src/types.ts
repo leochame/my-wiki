@@ -3,8 +3,12 @@ export interface AcpProviderInfo {
   label: string;
   protocol: string;
   available: boolean;
+  is_default?: boolean;
+  default_model?: string | null;
   binary: string | null;
   detail: string;
+  install_cmd?: string | null;
+  capabilities?: string[];
 }
 
 export interface HealthResponse {
@@ -175,11 +179,25 @@ export interface ScriptSettingsResponse {
   ics_url: string;
 }
 
+export interface MilestoneRecord {
+  id: string;
+  date: string;
+  title: string;
+  kind: "catalyst" | "risk" | "window" | "event" | string;
+  tag: string;
+  notes: string;
+  days_until: number;
+  phase: "today" | "imminent" | "soon" | "upcoming" | "past" | string;
+  file_path: string;
+}
+
 export interface TodayResponse {
   date: string;
   due_today: TaskRecord[];
   overdue: TaskRecord[];
   upcoming_7d: TaskRecord[];
+  upcoming_14d: TaskRecord[];
+  milestones: MilestoneRecord[];
   todo_open_count: number;
   total_open_count: number;
   brief: TodayBrief;

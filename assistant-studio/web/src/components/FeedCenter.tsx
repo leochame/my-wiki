@@ -58,6 +58,7 @@ export function FeedCenter({
   const [query, setQuery] = useState("");
   const [sourceQuery, setSourceQuery] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
+  const [mobileSourcesOpen, setMobileSourcesOpen] = useState(false);
 
   useEffect(() => {
     if (initialGroup) {
@@ -278,15 +279,27 @@ export function FeedCenter({
   );
 
   return (
-    <div className="grid h-full min-h-0 gap-px bg-border lg:grid-cols-12">
-      {/* Left: Groups & RSS sources (flush, zero outer margin/radius) */}
-      <aside className="flex min-h-0 flex-col bg-card lg:col-span-3">
+    <div className="relative grid h-full min-h-0 gap-px bg-border lg:grid-cols-12">
+      {/* Left: Groups & RSS sources (overlay drawer on mobile, static sidebar on lg+) */}
+      <aside
+        className={`${
+          mobileSourcesOpen ? "fixed inset-0 z-40 flex" : "hidden"
+        } lg:static lg:z-auto lg:flex min-h-0 flex-col bg-card lg:col-span-3`}
+      >
         <div className="shrink-0 border-b border-border p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-1">
             <span className="flex items-center gap-1.5 text-xs font-semibold">
               <Rss size={13} className="text-primary" /> 订阅源 ({data.sources.length})
             </span>
             <div className="flex items-center gap-1">
+              <Button
+                size="xs"
+                variant="outline"
+                className="lg:hidden h-6 px-2 text-[11px]"
+                onClick={() => setMobileSourcesOpen(false)}
+              >
+                完成
+              </Button>
               <Button
                 size="xs"
                 variant="ghost"
@@ -427,7 +440,15 @@ export function FeedCenter({
       {/* Right: Feed stream (flush, zero outer margin/radius) */}
       <section className="flex min-h-0 flex-col bg-card lg:col-span-9">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <Button
+              size="xs"
+              variant="outline"
+              className="lg:hidden h-7 px-2.5 text-xs"
+              onClick={() => setMobileSourcesOpen(true)}
+            >
+              <Rss size={12} /> 订阅源 ({data.sources.length})
+            </Button>
             <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
               {(
                 [

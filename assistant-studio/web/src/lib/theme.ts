@@ -32,4 +32,6 @@ export function applyTheme(preset: ThemePreset, colorMode: MarketColorMode = loa
   root.classList.toggle("dark", isDark);
   localStorage.setItem("mywiki.preset", preset);
   localStorage.setItem("mywiki.colors", colorMode);
+  const bridge = (window as unknown as { MyWikiBridge?: { syncTheme?: (p: string) => void } }).MyWikiBridge;
+  bridge?.syncTheme?.(preset);
 }

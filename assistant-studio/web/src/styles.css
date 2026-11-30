@@ -578,3 +578,81 @@
   writing-mode: vertical-rl;
   text-orientation: mixed;
 }
+
+/* ── Mobile Responsive Adaptation (<= 768px / Xiaomi 14 & Android WebView) ── */
+@media (max-width: 768px) {
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body,
+  #root {
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
+  /* Upgrade ultra-dense desktop micro-fonts to comfortable mobile reading sizes */
+  .text-\[9px\],
+  .text-\[10px\] {
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+  }
+
+  .text-\[11px\] {
+    font-size: 13.5px !important;
+    line-height: 1.45 !important;
+  }
+
+  .text-xs {
+    font-size: 14.5px !important;
+    line-height: 1.5 !important;
+  }
+
+  .text-sm {
+    font-size: 15.5px !important;
+    line-height: 1.55 !important;
+  }
+
+  /* Comfortable mobile touch targets without distorting desktop */
+  button.h-5,
+  button.h-6 {
+    min-height: 32px !important;
+    height: auto !important;
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  input.h-6,
+  input.h-7 {
+    min-height: 38px !important;
+    height: auto !important;
+  }
+
+  .wiki-prose .ProseMirror {
+    font-size: 15.5px !important;
+    line-height: 1.75 !important;
+    padding: 1rem !important;
+  }
+
+  .wiki-prose .ProseMirror table {
+    display: block;
+    overflow-x: auto;
+    font-size: 13.5px;
+  }
+
+  /* Consistent tap feedback & surface polish across all mobile modules */
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

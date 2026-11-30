@@ -1,0 +1,5 @@
+# This directory is a Syncthing folder marker.
+# Do not delete.
+
+folderID: my-wiki
+created: 2026-11-25T23:03:51+08:00

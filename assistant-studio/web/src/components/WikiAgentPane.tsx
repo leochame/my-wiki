@@ -123,12 +123,13 @@ export function WikiAgentPane({
   onNotify,
 }: WikiAgentPaneProps) {
   const [providers, setProviders] = useState<AcpProviderInfo[]>([]);
-  const [provider, setProvider] = useState("claude");
+  const [provider, setProvider] = useState("gemini-acp");
   const [sessions, setSessions] = useState<AcpSessionRecord[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatTimelineItem[]>([]);
   const [streamingText, setStreamingText] = useState("");
   const [streamingTools, setStreamingTools] = useState<ToolTerminalEntry[]>([]);
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Cursor-style state: Ask (read-only) vs Agent (can edit files)
@@ -152,8 +153,13 @@ export function WikiAgentPane({
       .then(([pList, sList]) => {
         setProviders(pList);
         setSessions(sList);
-        const firstAvail = pList.find((p) => p.available)?.id ?? "claude";
-        setProvider((cur) => (pList.some((p) => p.id === cur) ? cur : firstAvail));
+        const preferred =
+          pList.find((p) => p.is_default && p.available)?.id ??
+          pList.find((p) => p.available)?.id ??
+          "gemini-acp";
+        setProvider((cur) =>
+          pList.some((p) => p.id === cur && p.available) ? cur : preferred,
+        );
         setSessionId((cur) => cur ?? sList[0]?.session_id ?? null);
       })
       .catch((e) => onNotify(errorMessage(e), "err"));
@@ -239,11 +245,23 @@ export function WikiAgentPane({
   };
 
   const handleStop = () => {
-    wsRef.current?.close();
-    setBusy(false);
-    setStreamingText("");
-    setStreamingTools([]);
-    onNotify("已中止当前流式响应");
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "cancel" }));
+      setStatusText("正在中止生成...");
+      window.setTimeout(() => {
+        if (wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+          ws.close();
+          setBusy(false);
+          setStatusText(null);
+        }
+      }, 2500);
+    } else {
+      ws?.close();
+      setBusy(false);
+      setStatusText(null);
+    }
+    onNotify("已发送中止请求");
   };
 
   const handleRevertToMessage = async (item: ChatTimelineItem) => {
@@ -283,6 +301,7 @@ export function WikiAgentPane({
     if (quotedSelection) onClearQuotedSelection();
     setStreamingText("");
     setStreamingTools([]);
+    setStatusText(null);
     setMessages((prev) => [
       ...prev,
       { id: `local-${Date.now()}`, kind: "user", text: finalPrompt, contextFiles: ctx },
@@ -314,6 +333,9 @@ export function WikiAgentPane({
           if (kind === "delta") {
             const chunk = String(data.text ?? "");
             setStreamingText((prev) => (data.replace ? chunk : prev + chunk));
+          } else if (kind === "status") {
+            const txt = String(data.text ?? "").trim();
+            if (txt) setStatusText(txt);
           } else if (kind === "tool" || kind === "tool_call") {
             setStreamingTools((prev) => [
               ...prev,
@@ -343,11 +365,13 @@ export function WikiAgentPane({
                 text: String(data.message ?? "执行出错"),
               },
             ]);
+            setStatusText(null);
             setBusy(false);
             ws.close();
           } else if (kind === "done") {
             setStreamingText("");
             setStreamingTools([]);
+            setStatusText(null);
             setBusy(false);
             ws.close();
             void listAcpEvents(sid!).then((evs) => setMessages(evs.map(parseEv)));
@@ -363,7 +387,15 @@ export function WikiAgentPane({
 
       ws.onerror = () => {
         setBusy(false);
+        setStatusText(null);
         onNotify("Agent WebSocket 连接中断", "err");
+      };
+
+      ws.onclose = () => {
+        if (wsRef.current === ws) {
+          setBusy(false);
+          setStatusText(null);
+        }
       };
     } catch (e) {
       setBusy(false);
@@ -548,8 +580,10 @@ export function WikiAgentPane({
             {(streamingText || busy) && (
               <div className="space-y-1.5 rounded-xl border border-primary/30 bg-background/80 p-3 text-xs">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
-                  <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-                  {mode === "agent" ? "Agent 执行中..." : "思考并生成中..."}
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse shrink-0" />
+                  <span className="truncate">
+                    {statusText || (mode === "agent" ? "Agent 执行中..." : "思考并生成中...")}
+                  </span>
                 </div>
                 {streamingText && (
                   <MarkdownView
@@ -734,7 +768,10 @@ export function WikiAgentPane({
               >
                 {providers.map((p) => (
                   <option key={p.id} value={p.id} disabled={!p.available}>
-                    {p.label} {p.available ? "" : "(未装)"}
+                    {p.label}
+                    {p.default_model ? ` · ${p.default_model}` : ""}
+                    {p.is_default ? " [默认]" : ""}
+                    {p.available ? "" : " (未装)"}
                   </option>
                 ))}
               </select>

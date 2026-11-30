@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.leocham.mywiki"
+    android:versionCode="4"
+    android:versionName="2.1.0-tablet">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+    <queries>
+        <package android:name="com.termux" />
+        <package android:name="com.termux.boot" />
+        <package android:name="md.obsidian" />
+        <package android:name="com.github.catfriend1.syncthingfork" />
+        <package android:name="com.github.kr328.clash" />
+        <package android:name="com.github.metacubex.clash.meta" />
+        <package android:name="com.android.chrome" />
+    </queries>
+
+    <application
+        android:label="MyWiki"
+        android:icon="@drawable/ic_launcher"
+        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true"
+        android:resizeableActivity="true"
+        android:theme="@style/AppTheme">
+
+        <!-- Huawei MatePad large-screen / Multi-Window / Parallel Vision hints -->
+        <meta-data android:name="android.max_aspect" android:value="2.4" />
+        <meta-data android:name="hw.multiwindow.support" android:value="true" />
+        <meta-data android:name="EasyGoClient" android:value="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.leocham.mywiki.ACTION_APPLY_KLINE_WALLPAPER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".HandwritingActivity"
+            android:exported="false"
+            android:label="MyWiki 手写笔记"
+            android:resizeableActivity="true"
+            android:hardwareAccelerated="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density"
+            android:windowSoftInputMode="adjustPan" />
+    </application>
+</manifest>

@@ -1,0 +1,24 @@
+// Syncthing ignore rules for my-wiki <-> Xiaomi 14 sync
+// Keeps core vault (~250 MB) fast over Wi-Fi, USB, and Bluetooth PAN
+
+// Heavy build artifacts & dependencies
+/trading-platform/server/target
+/trading-platform/web/node_modules
+/trading-platform/.venv
+/assistant-studio/server/target
+/assistant-studio/web/node_modules
+/rust-remote-office/target
+/mobile/android-app/build
+/.venv
+/task/script/venv
+**/venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+
+// OS & editor temporary files
+(?d).DS_Store
+*.swp
+*.swo
+.tmp-*
+*.log

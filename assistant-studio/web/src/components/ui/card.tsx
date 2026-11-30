@@ -17,7 +17,7 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-2 px-3 py-1.5 bg-muted/30 border-b border-border/80 min-h-9",
+        "flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:py-1.5 bg-muted/30 border-b border-border/80 min-h-9",
         className,
       )}
       {...props}
@@ -29,7 +29,7 @@ export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingEle
   return (
     <h2
       className={cn(
-        "text-xs font-semibold tracking-tight text-foreground flex items-center gap-1.5",
+        "text-xs font-semibold tracking-tight text-foreground flex items-center gap-1.5 whitespace-nowrap shrink-0",
         className,
       )}
       {...props}

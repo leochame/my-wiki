@@ -73,33 +73,99 @@ pub fn default_db_path() -> PathBuf {
     root.join("my-wiki-assistant/assistant.sqlite3")
 }
 
+fn is_executable_file(path: &std::path::Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
 pub fn find_binary(name: &str, env_override: Option<&str>) -> Option<PathBuf> {
     if let Some(var) = env_override {
         if let Some(p) = env::var_os(var).filter(|v| !v.is_empty()) {
             let pb = PathBuf::from(p);
-            if pb.exists() {
+            if is_executable_file(&pb) {
                 return Some(pb);
             }
         }
     }
     if let Some(home) = env::var_os("HOME") {
-        for rel in [".local/bin", ".npm-global/bin", ".cargo/bin"] {
-            let candidate = PathBuf::from(&home).join(rel).join(name);
-            if candidate.exists() {
+        let home_dir = PathBuf::from(&home);
+        for rel in [
+            ".local/bin",
+            ".npm-global/bin",
+            ".volta/bin",
+            ".bun/bin",
+            ".asdf/shims",
+            ".local/share/mise/shims",
+            "Library/pnpm",
+            ".cargo/bin",
+        ] {
+            let candidate = home_dir.join(rel).join(name);
+            if is_executable_file(&candidate) {
                 return Some(candidate);
+            }
+        }
+
+        // Support nvm-managed global Node CLIs (e.g. @google/gemini-cli, claude-code-acp)
+        let nvm_versions = home_dir.join(".nvm/versions/node");
+        if let Ok(entries) = std::fs::read_dir(nvm_versions) {
+            let mut dirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            dirs.sort();
+            for ver_dir in dirs.into_iter().rev() {
+                let candidate = ver_dir.join("bin").join(name);
+                if is_executable_file(&candidate) {
+                    return Some(candidate);
+                }
+            }
+        }
+
+        // Support fnm-managed global Node CLIs on macOS / Linux
+        for fnm_root in [
+            home_dir.join("Library/Application Support/fnm/node-versions"),
+            home_dir.join(".local/share/fnm/node-versions"),
+        ] {
+            if let Ok(entries) = std::fs::read_dir(fnm_root) {
+                let mut dirs: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect();
+                dirs.sort();
+                for ver_dir in dirs.into_iter().rev() {
+                    let candidate = ver_dir.join("installation/bin").join(name);
+                    if is_executable_file(&candidate) {
+                        return Some(candidate);
+                    }
+                }
             }
         }
     }
     for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
         let candidate = PathBuf::from(dir).join(name);
-        if candidate.exists() {
+        if is_executable_file(&candidate) {
             return Some(candidate);
         }
     }
     if let Some(paths) = env::var_os("PATH") {
         for dir in env::split_paths(&paths) {
             let candidate = dir.join(name);
-            if candidate.exists() {
+            if is_executable_file(&candidate) {
                 return Some(candidate);
             }
         }
