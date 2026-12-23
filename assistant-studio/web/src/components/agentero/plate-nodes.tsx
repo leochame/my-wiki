@@ -1,7 +1,7 @@
 import { isOrderedList } from "@platejs/list";
 import { useTodoListElement, useTodoListElementState } from "@platejs/list/react";
 import katex from "katex";
-import { NodeApi, type TEquationElement, type TLinkElement, type TListElement } from "platejs";
+import { NodeApi, type TElement, type TEquationElement, type TLinkElement, type TListElement } from "platejs";
 import {
   PlateElement,
   PlateLeaf,
@@ -101,16 +101,47 @@ export function CodeBlockElement(props: PlateElementProps): ReactNode {
           rawJson={rawJson}
           readOnly={readOnly}
           onSaveJson={(nextJson) => {
-            const path = editor.api.findPath(props.element);
-            if (!path) return;
-            editor.tf.replaceNodes(
-              {
-                type: props.element.type,
-                lang: "ink",
-                children: [{ type: "code_line", children: [{ text: nextJson }] }],
-              } as typeof props.element,
-              { at: path },
-            );
+            const blockPath = editor.api.findPath(props.element);
+            if (!blockPath) return;
+            const block = props.element as TElement;
+            const firstChild = block.children?.[0] as TElement | undefined;
+            const firstLeaf = firstChild?.children?.[0] as { text?: string } | undefined;
+            if (
+              block.children?.length === 1 &&
+              firstChild?.type === "code_line" &&
+              firstChild.children?.length === 1 &&
+              typeof firstLeaf?.text === "string"
+            ) {
+              const oldText = firstLeaf.text;
+              if (oldText === nextJson) return;
+              const textPath = [...blockPath, 0, 0];
+              // Update leaf text in-place so Slate preserves NODE_TO_KEY on code_block (no unmount / no fullscreen exit)
+              editor.tf.withoutNormalizing(() => {
+                if (oldText.length > 0) {
+                  editor.tf.apply({ type: "remove_text", path: textPath, offset: 0, text: oldText });
+                }
+                if (nextJson.length > 0) {
+                  editor.tf.apply({ type: "insert_text", path: textPath, offset: 0, text: nextJson });
+                }
+              });
+            } else {
+              // Preserve outer code_block element identity even if line structure changed
+              editor.tf.withoutNormalizing(() => {
+                const count = block.children?.length ?? 0;
+                for (let i = count - 1; i >= 0; i--) {
+                  editor.tf.apply({
+                    type: "remove_node",
+                    path: [...blockPath, i],
+                    node: block.children[i],
+                  });
+                }
+                editor.tf.apply({
+                  type: "insert_node",
+                  path: [...blockPath, 0],
+                  node: { type: "code_line", children: [{ text: nextJson }] } as TElement,
+                });
+              });
+            }
           }}
           onDeleteBlock={() => {
             const path = editor.api.findPath(props.element);

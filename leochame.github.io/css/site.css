@@ -400,6 +400,120 @@ a {
   align-items: center;
 }
 
+.home-writing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+
+.home-writing-card {
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  padding: 1.35rem 1.4rem 1.25rem;
+  color: var(--ink);
+  background: var(--page);
+  text-decoration: none;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.home-writing-card:hover {
+  color: var(--accent-dark);
+  background: #f8fbfb;
+}
+
+.home-writing-card .entry-meta {
+  margin-bottom: 1.25rem;
+}
+
+.home-writing-card .entry-title {
+  font-size: 1.42rem;
+}
+
+.home-writing-card .entry-summary {
+  margin-top: 0.7rem;
+  font-size: 0.9rem;
+}
+
+.writing-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 1.25rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.writing-card-footer i {
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(320px, 0.95fr);
+  gap: 5rem;
+  align-items: start;
+}
+
+.about-grid h2 {
+  max-width: 14ch;
+  margin: 0.65rem 0 0;
+  font-family: var(--font-display);
+  font-size: 2.7rem;
+  font-weight: 600;
+  line-height: 1.08;
+}
+
+.about-copy {
+  max-width: 38rem;
+  color: var(--muted);
+}
+
+.about-copy p {
+  margin: 0;
+}
+
+.about-copy p + p {
+  margin-top: 1rem;
+}
+
+.about-rule {
+  padding-top: 1.25rem;
+  color: var(--ink);
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.topic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  margin: 0.75rem 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.topic-list li {
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.topic-list li::before {
+  content: "↗";
+  margin-right: 0.4rem;
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
 .project-media {
   position: relative;
   width: 100%;
@@ -940,6 +1054,15 @@ a {
     gap: 2rem;
   }
 
+  .home-writing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .about-grid {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+
   .project-copy {
     max-width: var(--reading);
   }
@@ -981,6 +1104,11 @@ a {
     font-size: 0.72rem;
   }
 
+  .nav-link[href="#writing"],
+  .nav-link[href="#about"] {
+    display: none;
+  }
+
   .nav-icon {
     display: none;
   }
@@ -1008,6 +1136,14 @@ a {
 
   .hero h1 {
     font-size: 3rem;
+  }
+
+  .home-writing-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .about-grid h2 {
+    font-size: 2.25rem;
   }
 
   .section {

@@ -3,7 +3,7 @@
  * Data Layer - System Archive (Refined Version)
  * ====================================================================
  */
-const articlesData = [
+const articlesData = window.articlesData = [
     {
         id: 302,
         title: "Lavis - macOS System-level Multimodal AI Agent",

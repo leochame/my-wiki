@@ -142,6 +142,11 @@ export function WikiStudio({
 
   const [detail, setDetail] = useState<VaultFileDetail | null>(null);
   const [draft, setDraft] = useState("");
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const savingRef = useRef(false);
   const [loadingDoc, setLoadingDoc] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reindexing, setReindexing] = useState(false);
@@ -260,28 +265,50 @@ export function WikiStudio({
   const dirty = detail !== null && draft !== detail.content;
 
   const handleSave = useCallback(async (silent = false) => {
-    window.dispatchEvent(new CustomEvent("mywiki:flush-ink"));
-    if (!detail || !dirty || saving) return;
+    const curDetail = detailRef.current;
+    if (!curDetail || savingRef.current) return;
+    if (!silent) {
+      window.dispatchEvent(new CustomEvent("mywiki:flush-ink"));
+      await Promise.resolve();
+    }
+    const contentToSave = draftRef.current;
+    if (contentToSave === curDetail.content) return;
+    savingRef.current = true;
     setSaving(true);
     try {
-      const updated = await saveVaultFile(detail.path, draft);
+      const updated = await saveVaultFile(curDetail.path, contentToSave);
       setDetail(updated);
-      setDraft(updated.content);
-      if (!silent) onNotify(`已保存 ${updated.path} 并刷新 SQLite FTS 索引`);
-      await onRefreshFiles();
+      // Only sync draft to server response if user did not continue writing while save was in-flight
+      if (draftRef.current === contentToSave) {
+        setDraft(updated.content);
+      }
+      if (!silent) {
+        onNotify(`已保存 ${updated.path} 并刷新 SQLite FTS 索引`);
+        await onRefreshFiles();
+      }
     } catch (e) {
       onNotify(errorMessage(e), "err");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
-  }, [detail, dirty, draft, saving, onNotify, onRefreshFiles]);
+  }, [onNotify, onRefreshFiles]);
 
-  // Silent 2.5s auto-save so tablet handwriting & notes are never lost
+  // Silent 3s auto-save (never interrupts active stylus stroke, never triggers full-app refresh)
   useEffect(() => {
     if (!detail || !dirty || saving) return;
-    const t = window.setTimeout(() => {
-      void handleSave(true);
-    }, 2500);
+    let t: number;
+    const schedule = (delayMs: number) => {
+      t = window.setTimeout(() => {
+        const drawing = Boolean((window as unknown as { __mywikiInkDrawing?: boolean }).__mywikiInkDrawing);
+        if (drawing) {
+          schedule(1500);
+          return;
+        }
+        void handleSave(true);
+      }, delayMs);
+    };
+    schedule(3000);
     return () => window.clearTimeout(t);
   }, [detail, dirty, draft, saving, handleSave]);
 
@@ -513,11 +540,25 @@ export function WikiStudio({
     const onPushGitHub = () => {
       void handlePushCurrentToGitHub();
     };
+    // Auto-engage soft-keyboard lock silently on Android when writing with M-Pencil in inline canvas
+    const onInkActive = () => {
+      const bridge = (
+        window as unknown as {
+          MyWikiBridge?: { setKeyboardLocked?: (locked: boolean) => void };
+        }
+      ).MyWikiBridge;
+      if (bridge?.setKeyboardLocked) {
+        setHandwritingLock(true);
+        bridge.setKeyboardLocked(true);
+      }
+    };
     window.addEventListener("mywiki:ask-agent-ink", onAskAgentInk);
     window.addEventListener("mywiki:push-current-github", onPushGitHub);
+    window.addEventListener("mywiki:ink-active", onInkActive);
     return () => {
       window.removeEventListener("mywiki:ask-agent-ink", onAskAgentInk);
       window.removeEventListener("mywiki:push-current-github", onPushGitHub);
+      window.removeEventListener("mywiki:ink-active", onInkActive);
     };
   }, [handlePushCurrentToGitHub, toggleFocusMode, toggleHandwritingLock]);
 
@@ -857,7 +898,7 @@ export function WikiStudio({
               ref={editorRef}
               value={draft}
               onChange={setDraft}
-              hideFormatBar={focusMode || handwritingLock}
+              hideFormatBar={focusMode}
               keyboardLocked={handwritingLock}
               onSelectionChange={setSelectedText}
               onAskAgentSelection={(txt) => {

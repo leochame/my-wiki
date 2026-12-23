@@ -308,10 +308,19 @@ function trySnapShape(stroke: InkStroke): string | null {
 
 let activeInkBlockId: string | null = null;
 
+function setGlobalInkDrawing(active: boolean) {
+  if (typeof window !== "undefined") {
+    (window as unknown as { __mywikiInkDrawing?: boolean }).__mywikiInkDrawing = active;
+  }
+}
+
 function dismissSoftKeyboardSilently() {
   try {
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    window.getSelection?.()?.removeAllRanges?.();
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && active.tagName !== "CANVAS") {
+      active.blur?.();
+      window.getSelection?.()?.removeAllRanges?.();
+    }
   } catch {
     // ignore
   }
@@ -403,7 +412,11 @@ export function InlineInkBlock({
   }, [fullscreen]);
 
   useEffect(() => {
-    if (rawJson !== lastSavedRef.current) {
+    if (rawJson.trim() !== lastSavedRef.current.trim()) {
+      // Never clobber local strokes/camera while pen is active or a local flush is queued
+      if (activePtrIdRef.current !== null || activeStrokeRef.current !== null || pendingFlushRef.current) {
+        return;
+      }
       lastSavedRef.current = rawJson;
       const parsed = parseInkJson(rawJson);
       docRef.current = parsed;
@@ -416,12 +429,17 @@ export function InlineInkBlock({
     }
   }, [rawJson]);
 
-  const flushPersistNow = useCallback(() => {
+  const flushPersistNow = useCallback((force = false) => {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
     if (!pendingFlushRef.current) return;
+    // Defer timer-driven serialization while the pen is actively touching the screen
+    if (!force && (activePtrIdRef.current !== null || activeStrokeRef.current !== null || erasingRef.current)) {
+      saveTimerRef.current = window.setTimeout(() => flushPersistNow(false), 900);
+      return;
+    }
     pendingFlushRef.current = false;
     const serialized = JSON.stringify(docRef.current);
     if (serialized !== lastSavedRef.current) {
@@ -437,19 +455,23 @@ export function InlineInkBlock({
       setSaveBadge("pending");
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       if (immediate) {
-        flushPersistNow();
+        flushPersistNow(true);
       } else {
-        saveTimerRef.current = window.setTimeout(flushPersistNow, 1200);
+        saveTimerRef.current = window.setTimeout(() => flushPersistNow(false), 1800);
       }
     },
     [flushPersistNow],
   );
 
   useEffect(() => {
-    const onFlush = () => flushPersistNow();
+    const onFlush = () => {
+      if (activePtrIdRef.current === null && activeStrokeRef.current === null && !erasingRef.current) {
+        flushPersistNow(false);
+      }
+    };
     const onExitCanvas = () => {
       if (fullscreenRef.current) {
-        flushPersistNow();
+        flushPersistNow(true);
         setFullscreen(false);
       }
     };
@@ -458,7 +480,8 @@ export function InlineInkBlock({
     return () => {
       window.removeEventListener("mywiki:flush-ink", onFlush);
       window.removeEventListener("mywiki:exit-canvas-mode", onExitCanvas);
-      flushPersistNow();
+      setGlobalInkDrawing(false);
+      flushPersistNow(true);
     };
   }, [flushPersistNow]);
 
@@ -983,7 +1006,7 @@ export function InlineInkBlock({
     return () => window.removeEventListener("mywiki:stylus-double-tap", onDoubleTap);
   }, [showHud]);
 
-  // Keep canvas width pixel-aligned with Markdown document column
+  // Keep canvas width pixel-aligned with Markdown document column (ignore 1px scrollbar jitter)
   useEffect(() => {
     if (fullscreen || blockCollapsed) return;
     const el = containerRef.current;
@@ -992,8 +1015,10 @@ export function InlineInkBlock({
       const w = entries[0]?.contentRect.width;
       if (w && w > 100) {
         const rounded = Math.round(w);
-        cssWidthRef.current = rounded;
-        setCanvasCssWidth(rounded);
+        if (Math.abs(rounded - cssWidthRef.current) >= 2) {
+          cssWidthRef.current = rounded;
+          setCanvasCssWidth(rounded);
+        }
       }
     });
     ro.observe(el);
@@ -1083,19 +1108,12 @@ export function InlineInkBlock({
     const isTouch = !isPen && !isMouse;
 
     // 2+ fingers ALWAYS pan & pinch-zoom inside the fixed canvas; 1 finger (when palm rejection ON) pans/scrolls smoothly!
+    // CRITICAL: If stylus is currently drawing, IGNORE palm/touch contacts so resting hand never cancels a pen stroke!
     if (isTouch && (stylusOnlyRef.current || fingerPtrsRef.current.size >= 1)) {
       e.preventDefault();
       e.stopPropagation();
-      if (activeStrokeRef.current) {
-        if (!isPen && fingerPtrsRef.current.size >= 1) {
-          activeStrokeRef.current = null;
-          activePtrIdRef.current = null;
-          liveDrawnIdxRef.current = 0;
-          setToolbarDim(false);
-          renderLiveLayer(true);
-        } else {
-          return;
-        }
+      if (activeStrokeRef.current || activePtrIdRef.current !== null) {
+        return;
       }
       const fg = fingerGestureRef.current;
       if (fg.inertiaRaf) {
@@ -1128,6 +1146,16 @@ export function InlineInkBlock({
         // ignore
       }
       return;
+    }
+
+    // Cancel any pending save timer immediately so main thread stays 100% dedicated to 120Hz ink
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setGlobalInkDrawing(true);
+    if (isPen) {
+      window.dispatchEvent(new CustomEvent("mywiki:ink-active"));
     }
 
     // Stylus barrel button toggles eraser
@@ -1416,6 +1444,7 @@ export function InlineInkBlock({
     if (activePtrIdRef.current !== e.pointerId) return;
     activePtrIdRef.current = null;
     smoothPosRef.current = null;
+    setGlobalInkDrawing(false);
     setToolbarDim(false);
 
     if (erasingRef.current) {
@@ -1642,7 +1671,7 @@ export function InlineInkBlock({
           <button
             type="button"
             onClick={() => {
-              flushPersistNow();
+              flushPersistNow(true);
               setFullscreen(false);
             }}
             title="退出全屏，回到当前文档正文位置"
@@ -1661,7 +1690,7 @@ export function InlineInkBlock({
           <button
             type="button"
             onClick={() => {
-              flushPersistNow();
+              flushPersistNow(true);
               window.dispatchEvent(new CustomEvent("mywiki:push-current-github"));
             }}
             title="保存并将当前 Markdown 文档推送到 GitHub"
@@ -1792,7 +1821,7 @@ export function InlineInkBlock({
                 onClick={() => {
                   setMoreOpen(false);
                   if (fullscreen) {
-                    flushPersistNow();
+                    flushPersistNow(true);
                     setFullscreen(false);
                   } else {
                     setFullscreen(true);
@@ -1896,7 +1925,7 @@ export function InlineInkBlock({
                 type="button"
                 onClick={() => {
                   setMoreOpen(false);
-                  flushPersistNow();
+                  flushPersistNow(true);
                   window.dispatchEvent(new CustomEvent("mywiki:ask-agent-ink"));
                 }}
                 className="inline-flex items-center gap-0.5 rounded-md bg-primary/15 px-2 py-0.5 font-medium text-primary hover:bg-primary/25 cursor-pointer"
@@ -1907,7 +1936,7 @@ export function InlineInkBlock({
                 type="button"
                 onClick={() => {
                   setMoreOpen(false);
-                  flushPersistNow();
+                  flushPersistNow(true);
                   setBlockCollapsed(true);
                 }}
                 className="rounded-md bg-muted px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
@@ -2040,7 +2069,7 @@ export function InlineInkBlock({
           <button
             type="button"
             onClick={() => {
-              flushPersistNow();
+              flushPersistNow(true);
               setFullscreen(false);
             }}
             className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground cursor-pointer"

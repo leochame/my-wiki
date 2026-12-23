@@ -371,6 +371,22 @@ export const PlateNoteEditor = forwardRef<PlateNoteHandle, PlateNoteEditorProps>
                     (event.currentTarget as HTMLElement).blur();
                   }
                 }}
+                onPointerDownCapture={(event) => {
+                  // Prevent stylus pen taps or keyboard-locked touches in doc from popping up IME & jumping scroll
+                  const target = event.target as HTMLElement | null;
+                  if (target?.closest('[data-testid="inline-feishu-canvas"]') || target?.closest("a")) {
+                    return;
+                  }
+                  if (keyboardLocked || event.pointerType === "pen") {
+                    event.preventDefault();
+                    const bridge = (
+                      window as unknown as {
+                        MyWikiBridge?: { hideKeyboard?: () => void };
+                      }
+                    ).MyWikiBridge;
+                    bridge?.hideKeyboard?.();
+                  }
+                }}
                 onMouseDown={(event) => {
                   if (keyboardLocked) {
                     const target = event.target as HTMLElement | null;

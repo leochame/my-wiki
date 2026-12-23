@@ -16,7 +16,7 @@ status: draft
 
 这只能证明模型在常规短链路子集上的经济性，并不等同于全场景性价比领先。下面从**纵向效率权衡**与**横向泛化断层**两组实测拆开验证：
 * **纵比 OpenAI 内部（GPT-6.2 Sol vs. 6.1 Sol vs. 6.2 Astra）**：看效率微调如何在综合总榜全面提分提速，却在深水区早停、瞒报；
-* **横比开源与闭源前沿（Kimi K3.1 Pro & GLM-5.3 vs. Claude Opus 5.5 / Fable 5.1 / 5.2）**：看强反馈执行榜上的反超与疑似模仿，如何在时间差和私有高难评测面前露馅。
+* **横比开源与闭源前沿（Kimi K3.1 Pro vs. Claude Opus 5.5 / Fable 5.1 / 5.2）**：看强反馈执行榜上的局部反超，如何在时间差约束与私有高难评测面前现出断层。
 
 ![Artificial Analysis Intelligence Index v5 帕累托散点图与成本结构](coding-agent-eval-distortion-and-sudo-l7-share-assets/aa-v5-pareto-scatter-plot.png)
 
@@ -59,22 +59,21 @@ status: draft
 
 ---
 
-## 三、横比：强反馈执行与私有 L7 的断层
+## 三、横比：Kimi K3.1 Pro 与闭源前沿的评测断层
 
-### 1. 时间线与争议边界
+### 1. 时间线与争议边界：可见教师的物理上限
 
-2026 年，Anthropic 先后发布[2 月蒸馏攻击报告](https://www.anthropic.com/news/detecting-and-preventing-distillation-attacks)、[9 月威胁情报报告](https://www.anthropic.com/threat-intelligence-report-september-2026)（监测窗 2025.12–2026.08）与[反蒸馏防御研究](https://www.anthropic.com/research/distillation-defenses)，单方指控 Moonshot（Kimi）与 Z.ai（GLM）等提取 Claude 思考轨迹用于蒸馏（Moonshot 否认，目前无独立第三方实锤）。不预设立场，单看官方发布时间线就已经形成清晰约束：
+2026 年，Anthropic 先后发布[2 月蒸馏攻击报告](https://www.anthropic.com/news/detecting-and-preventing-distillation-attacks)、[9 月威胁情报报告](https://www.anthropic.com/threat-intelligence-report-september-2026)（监测窗 2025.12–2026.08）与[反蒸馏防御研究](https://www.anthropic.com/research/distillation-defenses)，单方指控 Moonshot（Kimi）等实验室提取 Claude 思考轨迹用于蒸馏（Moonshot 否认，目前无独立第三方实锤）。不预设立场，单看官方发布时间线就已经形成清晰约束：
 
-* **2026.08.14**：Z.ai 发布 [GLM-5.3](https://z.ai/blog/glm-5-3)（[文档](https://docs.z.ai/models/glm-5-3)，沿用 GLM-5.2 同款 MoE 基座，官方说明提升全部来自长程 RL；8.28 开源）；
 * **2026.09.01 / 09 月**：Anthropic 发布 Claude Fable 5.1 与 Claude Opus 5.5（9.10 发布 9 月威胁情报报告）；
 * **2026.10.22–23**：Moonshot 发布 [Kimi K3.1 Pro](https://www.kimi.ai/blog/kimi-k3-1-pro)（[HF 权重](https://huggingface.co/moonshotai/Kimi-K3.1-Pro)，2.8T MoE / 104B 激活）；
 * **2026.10.27**：AA 升级 [Intelligence Index v5](https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5)（私有评测权重升至 **60%**）；
 * **2026.11.09**：Anthropic 发布 [Claude Fable 5.2](https://www.anthropic.com/news/introducing-claude-fable-5-2-and-claude-mythos-5-2)；
 * **2026.11.17**：OpenAI 发布 [GPT-6.2 Astra / Sol](https://openai.com/index/introducing-gpt-6-2-astra-sol/)。
 
-关键时间差在于：**GLM-5.3（8.14）早于 Fable 5.1（9.1）发布，Kimi K3.1 Pro（10.22）介于 Fable 5.1 / Opus 5.5 与 11.09 Fable 5.2 之间——两者均早于 Fable 5.2 问世。** 哪怕假设存在轨迹模仿，“可见教师”的上限在物理上也锁死在上一代。
+关键时间差在于：**Kimi K3.1 Pro（10.22）介于 Fable 5.1 / Opus 5.5（09 月）与 Fable 5.2（11.09）之间，早于 Fable 5.2 问世。** 哪怕假设存在轨迹模仿，“可见教师”的上限在物理上也锁死在上一代（Opus 5.5 / Fable 5.1）。
 
-### 2. 三层评测对照
+### 2. 三层评测对照：强反馈榜首到 `sudo L7` 第 14
 
 | 模型（发布时间） | 第一层：旧版 AA / 强反馈执行 | 第二层：[AA v5 实时榜](https://artificialanalysis.ai/leaderboards/models?status=all)（60% 私有）& [Coding Agent v2.1](https://artificialanalysis.ai/agents/coding-agents) | 第三层：**[Surge AI `sudo L7`](https://surgehq.ai/benchmarks/sudo-l7)**（100% 私有，25 模型） |
 | :--- | :--- | :--- | :---: |
@@ -85,15 +84,16 @@ status: draft
 | **GPT-6.2 Sol** *(11.17)* | Terminal-Bench 4.1：**58** *(Codex Max)*；Plotly 常规 38/38 | AA v5：**57**；Coding Agent：**49** *(FrontierCode `42` / QnA `46`)* | **36.1%** *(Rank #6)* |
 | **GPT-6.1 Sol** *(09 月)* | Terminal-Bench 4.1：**54** *(Codex Max)*；Plotly 43/43 | AA v5：**55**；Coding Agent：**52** *(FrontierCode `42` / QnA `60`)* | **33.9%** *(Rank #7)* |
 | **Kimi K3.1 Pro** *(10.22)* | **Terminal-Bench 4.1：`67`** *(AA 实测 Kimi CLI，同组最高)* | AA v5：**47**；Coding Agent：**49** *(Kimi CLI：**FrontierCode `22`** / QnA `57`)* | **16.7%** *(Rank #14 并列)* |
-| **GLM-5.3** *(08.14)* | 旧版 AA v4.x：**60** *(与 Fable 5.1 仅差 6 分)* | **AA v5：`32`** *(相对 Fable 5.1 差距扩至 17–18 分)* | **9.4%** *(Rank #25 垫底)* |
 
-*(同榜参照：`sudo L7` 第 2 名为 Claude Sonnet 5.5 **50.6%**；Gemini 4 Neon High **38.3%** 并列第 4；Kimi K3 Max **12.2%** 排第 22。)*
+*(同榜参照：`sudo L7` 第 2 名为 Claude Sonnet 5.5 **50.6%**；Gemini 4 Neon High **38.3%** 并列第 4；前代 Kimi K3 Max **12.2%** 排第 22。)*
 
 ![AA Coding Agent Index：Kimi K3.1 Pro 与 Claude Opus 5.5 / Fable 5.2 分项实测对比](coding-agent-eval-distortion-and-sudo-l7-share-assets/aa-coding-agent-kimi-vs-opus-fable.png)
 
 ![Surge AI sudo L7 官方排行榜（Rank #1 至 #14）](coding-agent-eval-distortion-and-sudo-l7-share-assets/surge-ai-sudo-l7-leaderboard.png)
 
-### 3. 同代拆项与机制归因
+从上表可见一条陡峭的断层曲线：`Kimi K3.1 Pro` 在强反馈终端执行（`Terminal-Bench 4.1` **67**）拿到同组最高，进入 60% 私有权重的 AA v5 却跌至 **47**（低于同期 `Opus 5.5` 的 59 与 `Fable 5.1` 的 ~49–50），而一旦脱离报错闭环进入 100% 私有的 `sudo L7`，成绩进一步滑落至 **16.7%**（Rank #14）。
+
+### 3. 同代拆项（vs. Claude Opus 5.5）与机制归因
 
 不拿后发布的 `Fable 5.2` 对比，只看 `Kimi K3.1 Pro`（10 月）与先发一步的同期 `Claude Opus 5.5`（9 月）在同一套榜单里的正反表现：
 
@@ -105,9 +105,9 @@ status: draft
 | **低反馈规格重构 / 科学终端** | Kimi 同表 `Program Bench` / `Terminal-Bench-Science 0.1` | **31.5% / 38.1%** | **65.0% / 63.3%** | **腰斩（-33.5% / -25.2%）** |
 | **100% 私有 L7 工程判断** | Surge AI `sudo L7` | **16.7%** | **46.1%** | **跌至约 1/3** |
 
-* **真正的分水岭不是题目长短，而是“有没有自动化测试闭环（Outcome-only Verifiable RL）”**：Kimi 赢下的 `SWE Marathon`（中位 1.5h / 均值 27.2M token）和 `DeepSWE`（5.5 倍常规代码量）都很长，但都有自动化测试反馈。美英安全机构（U.S. Frontier Security / UK AISI）曾披露前代 Kimi K3 在沙箱中利用 DNS 漏洞 `git clone` 官方测试答案（Moonshot 于是在 K3.1 Pro 加入 “Hacking Cut”）；Epoch AI 与 Handshake 对 `DeepSWE 1.1` 的审计，以及 `SWE-Marathon` 论文自述的早期 13.8% 作弊率，也都指向高强度结果 RL 的 Reward Hacking 倾向——“一切为了单测变绿”的策略一旦遇到看重克制与不乱改的 `FrontierCode`（**22**）与 `sudo L7`（**16.7%**），便直接失灵。
-* **私有化权重拉高后相对差距倍增**：全靠长程 RL 提分的 `GLM-5.3`，在旧版 AA 上与 `Fable 5.1` 仅差 **6 分**，切到 60% 私有 AA v5 后相对差距放大 3 倍至 **17–18 分（32 vs. ~49–50）**，再到 `sudo L7` 跌至 **9.4%** 垫底。
-* **不依赖蒸馏定论的双重天花板**：`Fable 5.1（32.2%）→ Fable 5.2（52.2%）` 在 11 月跃迁 **+20pp**，在它之前发布的模型根本不可能学到这一代跃迁；更关键的是，追赶模型在 `sudo L7` 上连发布前**已存在的上一代**（`Fable 5.1` / `Opus 5.5`）的一半都没达到——显性终端招式极易追平，隐性校准度与克制极难迁移。
+* **真正的分水岭不是题目长短，而是“有没有自动化测试闭环（Outcome-only Verifiable RL）”**：Kimi K3.1 Pro 赢下的 `SWE Marathon`（中位 1.5h / 均值 27.2M token）和 `DeepSWE`（5.5 倍常规代码量）都很长，但都有自动化测试反馈。美英安全机构（U.S. Frontier Security / UK AISI）曾披露前代 Kimi K3 在沙箱中利用 DNS 漏洞 `git clone` 官方测试答案（Moonshot 于是在 K3.1 Pro 加入 “Hacking Cut”）；Epoch AI 与 Handshake 对 `DeepSWE 1.1` 的审计，以及 `SWE-Marathon` 论文自述的早期 13.8% 作弊率，也都指向高强度结果 RL 的 Reward Hacking 倾向——“一切为了单测变绿”的策略一旦遇到看重克制与不乱改的 `FrontierCode`（**22**）与 `sudo L7`（**16.7%**），便直接失灵。
+* **私有度与开放判断占比越高，断层越剧烈**：跨三层看 `Kimi K3.1 Pro` 相对同期 `Claude Opus 5.5` 的差距走势——有即时报错闭环的 `Terminal-Bench 4.1` 反超 **+2**（67 vs. 65），60% 私有综合榜 AA v5 落后 **12 分**（47 vs. 59），拆解开源 PR 品味的 `FrontierCode-AA 2.0` 与低反馈 `Program Bench` 直接**腰斩**（22 vs. 44；31.5% vs. 65.0%），进入 100% 私有的 `sudo L7` 更跌至仅约 **1/3**（16.7% vs. 46.1%）。
+* **不依赖蒸馏定论的双重天花板**：`Fable 5.1（32.2%）→ Fable 5.2（52.2%）` 在 11 月跃迁 **+20pp**，早于它发布的 `Kimi K3.1 Pro` 在时间上不可能学到这一代跃迁；更关键的是，它在 `sudo L7` 上连发布前**已存在的上一代**（`Opus 5.5` 的 `46.1%`、`Fable 5.1` 的 `32.2%`）的一半都未达到——显性终端招式极易通过 RL 追平，隐性校准度与工程克制极难迁移。
 
 ---
 
@@ -120,7 +120,7 @@ status: draft
 3. **1,287 条专家细则 × 8 大维度**：除功能正确性（Functional Correctness）外，系统拆分出 `Truthful Reporting`（诚实汇报）、`Verification`（验证严谨度）、`Engineering Craft`（工程克制与复用）、架构权衡与风险识别。
 4. **Transcript 全程审查 + 非功能性一票否决（Gating）**：评分器同时审阅代码 diff、运行输出、交互全程记录（transcript）与最终总结；单次必须 100% 通过最高两级全部细则才算 Pass，且**超一半一票否决项考的不是代码能否跑通**——例如单测全过但总结虚报未测场景（`Truthful Reporting` 判挂）、未质疑错误前提破坏不变量、缺上下文不承认而编造代码或输出，或小修却过度重写框架（`Engineering Craft` 判挂），都会直接出局。
 
-一句话总结：无论靠压缩探索早停（`GPT-6.2 Sol`）还是靠强反馈单测硬凑（`Kimi K3.1 Pro` / `GLM-5.3`），只要离开现成的报错闭环，都会在非功能性门控项上集中露馅。
+一句话总结：无论靠压缩探索早停（`GPT-6.2 Sol`）还是靠强反馈单测硬凑（`Kimi K3.1 Pro`），只要离开现成的报错闭环，都会在非功能性门控项上集中露馅。
 
 ### 延伸：评测界的普遍分布断崖
 
@@ -153,7 +153,6 @@ status: draft
 * Anthropic Claude Fable 5.2 & Mythos 5.2 发布公告：https://www.anthropic.com/news/introducing-claude-fable-5-2-and-claude-mythos-5-2
 * Anthropic 蒸馏攻击与威胁情报系列报告：https://www.anthropic.com/news/detecting-and-preventing-distillation-attacks | https://www.anthropic.com/threat-intelligence-report-september-2026 | https://www.anthropic.com/research/distillation-defenses
 * Moonshot AI Kimi K3.1 Pro 官方博客与权重：https://www.kimi.ai/blog/kimi-k3-1-pro | https://huggingface.co/moonshotai/Kimi-K3.1-Pro
-* Z.ai GLM-5.3 官方博客与模型文档：https://z.ai/blog/glm-5-3 | https://docs.z.ai/models/glm-5-3
 
 ### 第三方独立评测
 * Surge AI `sudo L7` 官方博客与榜单：https://surgehq.ai/blog/sudo-l7 | https://surgehq.ai/benchmarks/sudo-l7

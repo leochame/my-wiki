@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Longchang Liu | Software Engineer</title>
-  <meta name="description" content="Longchang Liu is a software engineer focused on AI agents, backend systems, and developer infrastructure.">
+  <title>Longchang Liu | Personal Blog &amp; Engineering Archive</title>
+  <meta name="description" content="Longchang Liu's personal blog and engineering archive covering AI systems, backend infrastructure, research notes, and projects.">
   <meta name="theme-color" content="#151b23">
   <link rel="icon" href="images/avatar.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,6 +24,8 @@
       </a>
       <div class="nav-links">
         <a class="nav-link" href="index.html" aria-current="page">Home</a>
+        <a class="nav-link" href="#writing">Writing</a>
+        <a class="nav-link" href="#about">About</a>
         <a class="nav-link" href="tech.html">Archive</a>
       </div>
     </nav>
@@ -38,11 +40,13 @@
       </picture>
       <div class="hero-shade" aria-hidden="true"></div>
       <div class="wrap hero-content">
+        <p class="eyebrow">Personal blog · AI systems · engineering notes</p>
         <h1 id="hero-title">Longchang Liu</h1>
-        <p class="hero-experience">EX-@Alibaba / @Tencent · SDE Intern</p>
-        <p class="hero-current">Now at an AI startup · Working on operator optimization</p>
-        <p class="hero-role">SDE &amp; AI Engineer</p>
+        <p class="hero-experience">Previously at Alibaba and Tencent · Now building AI systems</p>
+        <p class="hero-current">A place for technical writing, research notes, and the projects that make the ideas concrete.</p>
+        <p class="hero-role">Software engineer · AI researcher · builder</p>
         <div class="hero-actions">
+          <a class="button button-primary" href="#writing"><i class="bi bi-journal-text" aria-hidden="true"></i> Read writing</a>
           <a class="button button-primary" href="resources/resume/Software%20Development%20Engineer%20-%20LiuLongchang.pdf" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-person" aria-hidden="true"></i> View resume</a>
           <a class="button button-secondary" href="https://github.com/leochame" target="_blank" rel="noopener noreferrer"><i class="bi bi-github" aria-hidden="true"></i> GitHub</a>
           <a class="button button-secondary" href="https://x.com/LongchangL70053" target="_blank" rel="noopener noreferrer"><i class="bi bi-twitter-x" aria-hidden="true"></i> X / Twitter</a>
@@ -85,16 +89,54 @@
       </div>
     </section>
 
+    <section class="section section-muted" id="writing">
+      <div class="wrap">
+        <header class="section-head">
+          <div>
+            <span class="section-index">02 / Recent writing</span>
+            <h2>Notes from the workbench.</h2>
+            <p>Short explanations, long-running series, and the ideas I keep returning to while building systems.</p>
+          </div>
+          <a class="text-link" href="tech.html">Browse the archive <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+        </header>
+        <div class="home-writing-grid" id="home-writing" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section" id="about">
+      <div class="wrap about-grid">
+        <div>
+          <span class="section-index">03 / About this space</span>
+          <h2>A personal index for ideas that deserve a second pass.</h2>
+        </div>
+        <div class="about-copy">
+          <p>This site collects my technical writing, research notes, and project records in one place. The archive is intentionally small and opinionated. Each entry is a working record rather than a polished documentation portal.</p>
+          <p class="about-rule">Current themes</p>
+          <ul class="topic-list">
+            <li>AI agents and context engineering</li>
+            <li>Backend systems, JVMs, and databases</li>
+            <li>Developer tools and infrastructure</li>
+          </ul>
+          <div class="action-row">
+            <a class="button button-dark" href="tech.html"><i class="bi bi-archive" aria-hidden="true"></i> Open archive</a>
+            <a class="button button-light" href="https://github.com/leochame" target="_blank" rel="noopener noreferrer"><i class="bi bi-github" aria-hidden="true"></i> Follow the code</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <footer class="site-footer">
     <div class="wrap footer-row">
-      <span>© 2026 Longchang Liu</span>
+      <span>© 2026 Longchang Liu · Personal blog and engineering archive</span>
       <div class="footer-links">
         <a href="https://github.com/leochame" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://x.com/LongchangL70053" target="_blank" rel="noopener noreferrer">X / Twitter</a>
       </div>
     </div>
   </footer>
+  <script src="js/articles.js"></script>
+  <script src="js/home.js"></script>
 </body>
 </html>

@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
     private FrameLayout splashOverlay;
     private boolean splashDismissed = false;
     private boolean canvasModeActive = false;
+    private boolean keyboardLockedState = false;
     private ProgressBar progressBar;
     private ScrollView hubPanel;
     private LinearLayout bottomBarWrap;
@@ -647,9 +648,15 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.suppressKeyboard = locked;
         }
+        if (keyboardLockedState == locked) {
+            if (locked) dismissSoftKeyboard();
+            return;
+        }
+        keyboardLockedState = locked;
         if (locked) {
             dismissSoftKeyboard();
-            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             applyHighRefreshRate();
         } else {
             getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
