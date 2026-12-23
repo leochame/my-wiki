@@ -178,6 +178,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private String currentBaseUrl;
     private String savedLanUrl;
+    private static final String[] ROUTES = {"#today", "#wiki", "#feeds", "#invest", "#acp", null};
     private String currentHash = "#today";
     private int currentZoom = 100;
     private String linkMode = "external";
@@ -215,7 +216,7 @@ public class MainActivity extends Activity {
         installCrashLogger();
 
         WebView.setWebContentsDebuggingEnabled(true);
-        embeddedServer = new LocalWikiServer(LocalWikiServer.DEFAULT_PORT);
+        embeddedServer = new LocalWikiServer(LocalWikiServer.DEFAULT_PORT, getAssets());
         embeddedServer.start();
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -272,7 +273,7 @@ public class MainActivity extends Activity {
         ws.setSupportMultipleWindows(true);
         ws.setJavaScriptCanOpenWindowsAutomatically(true);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        ws.setUserAgentString(ws.getUserAgentString() + " MyWikiAndroid/2.0");
+        ws.setUserAgentString(ws.getUserAgentString() + " MyWikiAndroid/2.2");
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         if (Build.VERSION.SDK_INT >= 26) {
             webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -432,8 +433,15 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+                super.doUpdateVisitedHistory(view, url, reload);
+                syncRoute(url);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                syncRoute(url);
                 dismissSplashOverlay();
             }
 
@@ -916,12 +924,11 @@ public class MainActivity extends Activity {
         bottomBarInner.setBackgroundColor(Color.parseColor(palette.card));
         bottomBarInner.setPadding(dp(6), dp(5), dp(6), dp(5));
 
-        // Unified 5-tab bar: Docs & Handwriting are ONE unified document experience!
-        String[] labels = {"今日", "文档", "投研", "AI助理", "控制台"};
-        String[] hashes = {"#today", "#wiki", "#invest", "#acp", null};
+        String[] labels = {"今日", "文档", "资讯", "投研", "助理", "控制台"};
         int[] icons = {
                 R.drawable.ic_tab_today,
                 R.drawable.ic_tab_wiki,
+                R.drawable.ic_tab_feeds,
                 R.drawable.ic_tab_invest,
                 R.drawable.ic_tab_ai,
                 R.drawable.ic_tab_hub
@@ -933,7 +940,7 @@ public class MainActivity extends Activity {
 
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
-            final String hash = hashes[i];
+            final String hash = ROUTES[i];
 
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -962,6 +969,9 @@ public class MainActivity extends Activity {
                 }
             });
 
+            item.setMinimumHeight(dp(48));
+            item.setContentDescription(labels[i]);
+            item.setFocusable(true);
             navItems[i] = item;
             navIcons[i] = iv;
             navLabels[i] = tv;
@@ -979,9 +989,23 @@ public class MainActivity extends Activity {
         int inactiveColor = Color.parseColor(palette.muted);
         for (int i = 0; i < navItems.length; i++) {
             boolean active = (i == activeIdx);
+            navItems[i].setSelected(active);
             navIcons[i].setColorFilter(active ? activeIconColor : inactiveColor, PorterDuff.Mode.SRC_IN);
             navLabels[i].setTextColor(active ? activeIconColor : inactiveColor);
             navItems[i].setBackground(active ? borderedBg(palette.accentBg, palette.border, 8) : null);
+        }
+    }
+
+    private void syncRoute(String url) {
+        if (url == null || navItems == null || !url.startsWith(currentBaseUrl + "/")) return;
+        String fragment = Uri.parse(url).getFragment();
+        String route = fragment == null ? "#today" : "#" + fragment;
+        for (int i = 0; i < ROUTES.length; i++) {
+            if (route.equals(ROUTES[i])) {
+                currentHash = route;
+                if (!hubVisible) selectNav(i);
+                return;
+            }
         }
     }
 
@@ -991,6 +1015,8 @@ public class MainActivity extends Activity {
         if (show) {
             selectNav(navItems.length - 1);
             checkHealth();
+        } else {
+            syncRoute(currentBaseUrl + "/" + currentHash);
         }
     }
 
@@ -1638,7 +1664,7 @@ public class MainActivity extends Activity {
         ws.setSupportMultipleWindows(true);
         ws.setJavaScriptCanOpenWindowsAutomatically(true);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        ws.setUserAgentString(ws.getUserAgentString() + " MyWikiAndroid/2.0");
+        ws.setUserAgentString(ws.getUserAgentString() + " MyWikiAndroid/2.2");
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         if (Build.VERSION.SDK_INT >= 26) {
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -1712,8 +1738,15 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+                super.doUpdateVisitedHistory(view, url, reload);
+                syncRoute(url);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                syncRoute(url);
                 dismissSplashOverlay();
             }
 

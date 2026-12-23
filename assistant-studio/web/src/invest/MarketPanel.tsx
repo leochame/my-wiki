@@ -1,5 +1,7 @@
-import { ArrowDownRight, ArrowUpRight, Loader2, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined, Loader2, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { PriceChart } from "./Chart";
+import { Comparison } from "./Comparison";
 import { RollingNumber } from "@/components/reactbits/RollingNumber";
 import { SpotlightCard } from "@/components/reactbits/SpotlightCard";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +24,7 @@ export function MarketPanel({
   onConnect: () => void;
   onOpenAgent?: () => void;
 }) {
+  const [comparing, setComparing] = useState(false);
   const snap = w.snapshots[w.symbol];
   const nameEn = w.quote?.name_en ?? snap?.name_en;
   const nameCn = w.quote?.name_cn ?? snap?.name_cn;
@@ -43,6 +46,7 @@ export function MarketPanel({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <button
+              disabled={w.health?.snapshot_only}
               onClick={onAdd}
               className="text-left text-lg font-semibold tracking-tight hover:text-primary transition-colors cursor-pointer"
             >
@@ -58,6 +62,7 @@ export function MarketPanel({
 
         <div className="flex items-baseline gap-2.5 shrink-0">
           <RollingNumber
+            key={w.symbol}
             value={last}
             format={(n) => priceText(n, w.symbol)}
             className="text-2xl font-semibold tracking-tight"
@@ -72,10 +77,19 @@ export function MarketPanel({
         </div>
       </div>
 
-      {/* Period & Mode Toolbar */}
+      {w.quoteError && (
+        <div role="status" className="px-3.5 pb-2 text-xs text-warn break-words">
+          {snap?.last ? "当前显示自选快照" : "报价暂不可用"} · {w.quoteError}
+        </div>
+      )}
+
+      {comparing && w.symbol ? (
+        <Comparison workspace={w} onClose={() => setComparing(false)} onAdd={onAdd} />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border/80 bg-muted/35 px-3 py-1.5">
         <Tabs value={w.period} onValueChange={(v) => w.setPeriod(v as CandlePeriod)}>
-          <TabsList className="bg-transparent p-0 gap-0.5">
+          <TabsList className="bg-transparent p-0 gap-0.5 flex-wrap">
             {PERIODS.map((p) => (
               <TabsTrigger key={p.id} value={p.id} className="h-6 px-2 text-[11px]">
                 {p.label}
@@ -84,7 +98,12 @@ export function MarketPanel({
           </TabsList>
         </Tabs>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {w.symbol && (
+            <Button variant="outline" size="xs" onClick={() => setComparing(true)}>
+              <ChartNoAxesCombined size={12} /> 走势对比
+            </Button>
+          )}
           {onOpenAgent && w.symbol && (
             <Tip label={`用长桥 AI Agent 分析 ${w.symbol}`}>
               <Button variant="outline" size="xs" onClick={onOpenAgent}>
@@ -125,6 +144,7 @@ export function MarketPanel({
       <div className="px-3.5 py-2.5">
         {w.candles.length > 0 ? (
           <PriceChart
+            key={w.symbol + w.period}
             candles={w.candles}
             symbol={w.symbol}
             mode={w.chartMode}
@@ -148,9 +168,9 @@ export function MarketPanel({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={!w.symbol ? onAdd : !w.quoteReady ? onConnect : () => void w.refresh()}
+                  onClick={!w.symbol && !w.health?.snapshot_only ? onAdd : !w.quoteReady ? onConnect : () => void w.refresh()}
                 >
-                  {!w.symbol ? (
+                  {!w.symbol && !w.health?.snapshot_only ? (
                     <>
                       <Plus size={13} /> 添加自选
                     </>
@@ -167,6 +187,9 @@ export function MarketPanel({
           </div>
         )}
       </div>
+
+        </>
+      )}
 
       {/* Day Stats Footer */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 border-t border-border/80 bg-muted/20 px-3.5 py-2 text-xs">

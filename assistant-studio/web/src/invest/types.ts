@@ -2,6 +2,7 @@ export type CandlePeriod = "1m" | "5m" | "15m" | "30m" | "60m" | "day" | "week" 
 export type ChartMode = "candle" | "line";
 
 export interface Health {
+  snapshot_only?: boolean;
   longbridge_ready: boolean;
   longbridge_missing: string[];
   env_file_loaded: boolean;

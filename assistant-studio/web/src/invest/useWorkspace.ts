@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import { useMarketData } from "./useMarketData";
 import * as api from "./api";
 import { errorMessage } from "./format";
 import type {
   AccountOverview,
-  Candle,
   CandlePeriod,
   ChartMode,
   Health,
-  Quote,
   WatchlistSnapshot,
 } from "./types";
 
@@ -22,10 +21,10 @@ export const PERIODS: Array<{ id: CandlePeriod; label: string; count: number; in
   { id: "month", label: "月K", count: 60, intraday: false },
 ];
 
-export function useWorkspace() {
+export function useWorkspace(initialSymbol?: string | null) {
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [snapshots, setSnapshots] = useState<Record<string, WatchlistSnapshot>>({});
-  const [symbol, setSymbol] = useState("");
+  const [symbol, setSymbol] = useState(initialSymbol ?? "");
   const [period, setPeriod] = useState<CandlePeriod>("5m");
   const [chartMode, setChartMode] = useState<ChartMode>("candle");
   const [showMA, setShowMA] = useState(true);
@@ -33,15 +32,11 @@ export function useWorkspace() {
     () => localStorage.getItem("northstar.autoRefresh") !== "off",
   );
 
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [candles, setCandles] = useState<Candle[]>([]);
   const [health, setHealth] = useState<Health | null>(null);
   const [account, setAccount] = useState<AccountOverview | null>(null);
 
   const [online, setOnline] = useState<boolean | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadingChart, setLoadingChart] = useState(false);
-  const [marketError, setMarketError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
 
   const [notice, setNotice] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
@@ -75,9 +70,9 @@ export function useWorkspace() {
       setWatchlist(w);
       setAccount(a);
       setOnline(true);
-      setSymbol((cur) => (w.includes(cur) ? cur : (w[0] ?? "")));
+      setSymbol((cur) => cur || w[0] || a?.positions[0]?.symbol || "");
       setReloadTick((n) => n + 1);
-      await loadSnapshots(h.longbridge_ready);
+      await loadSnapshots(h.longbridge_ready || !!h.snapshot_only);
     } catch (e) {
       setOnline(false);
       notify(errorMessage(e), "err");
@@ -90,52 +85,32 @@ export function useWorkspace() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    let active = true;
-    setMarketError("");
-    if (!symbol || !online || !health?.longbridge_ready) {
-      setQuote(null);
-      setCandles([]);
-      return;
-    }
-    const cfg = PERIODS.find((p) => p.id === period) ?? PERIODS[5];
-    setLoadingChart(true);
-    void Promise.all([api.getQuote(symbol), api.getCandles(symbol, cfg.id, cfg.count)])
-      .then(([q, c]) => {
-        if (!active) return;
-        setQuote(q);
-        setCandles(c);
-      })
-      .catch((e) => {
-        if (active) setMarketError(errorMessage(e));
-      })
-      .finally(() => {
-        if (active) setLoadingChart(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [symbol, period, reloadTick, online, health?.longbridge_ready]);
+  const quoteReady = !!online && !!(health?.longbridge_ready || health?.snapshot_only);
+  const selected = quoteReady ? symbol : "";
+  const cfg = PERIODS.find((p) => p.id === period) ?? PERIODS[5];
+  const loadQuote = useCallback(async () => {
+    const quote = await api.getQuote(symbol);
+    if (quote.symbol !== symbol) throw new Error("报价标的与请求不符");
+    return quote;
+  }, [symbol]);
+  const loadBars = useCallback(() => api.getCandles(symbol, cfg.id, cfg.count), [symbol, cfg]);
+  const price = useMarketData(selected, loadQuote, reloadTick, autoRefresh && !health?.snapshot_only);
+  const chart = useMarketData(
+    selected && selected + ":" + period, loadBars, reloadTick, autoRefresh && !health?.snapshot_only && cfg.intraday,
+  );
+  const quote = price.data ?? null;
 
   // Silent 15s live market & portfolio valuation poll when tab is visible
   useEffect(() => {
-    if (!autoRefresh || !online || !health?.longbridge_ready) return;
+    if (!autoRefresh || !online || !health?.longbridge_ready || health.snapshot_only) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       void loadSnapshots(true);
-      if (symbol) {
-        const cfg = PERIODS.find((p) => p.id === period) ?? PERIODS[5];
-        void api.getQuote(symbol).then(setQuote).catch(() => {});
-        if (cfg.intraday) {
-          void api.getCandles(symbol, cfg.id, cfg.count).then(setCandles).catch(() => {});
-        }
-      }
       void api.getAccount().then(setAccount).catch(() => {});
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [autoRefresh, online, health?.longbridge_ready, symbol, period, loadSnapshots]);
+  }, [autoRefresh, online, health?.longbridge_ready, health?.snapshot_only, loadSnapshots]);
 
-  const quoteReady = !!online && !!health?.longbridge_ready;
   const isIndex = symbol.startsWith(".");
   const currency = symbol.endsWith(".HK") ? "HKD" : "USD";
   const lastPrice = quote
@@ -194,13 +169,15 @@ export function useWorkspace() {
     autoRefresh,
     setAutoRefresh,
     quote,
-    candles,
+    candles: chart.data ?? [],
     health,
     account,
     online,
     refreshing,
-    loadingChart,
-    marketError,
+    loadingChart: chart.loading,
+    marketError: chart.error,
+    quoteError: price.error,
+    reloadTick,
     refresh,
     notice,
     clearNotice: () => setNotice(null),

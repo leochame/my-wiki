@@ -20,34 +20,11 @@ case "$MODE" in
     fi
     exit 0
     ;;
-  --check)
-    echo "==> 检查前端构建"
-    (cd "$ROOT_DIR/web" && npm run build)
-    echo "==> 运行 Rust 后端测试"
-    (cd "$ROOT_DIR/server" && cargo test)
-    if [[ -f "$ENV_FILE" ]]; then
-      echo "==> 外部配置文件已就绪：${ENV_FILE}"
-    else
-      echo "==> 提示：尚未创建 ${ENV_FILE}，可运行 ./scripts/start.sh --init-env 初始化模板"
-    fi
-    exit 0
-    ;;
-  --rebuild|run)
-    if [[ "$MODE" == "--rebuild" || ! -d "$ROOT_DIR/web/dist" ]]; then
-      echo "==> 构建前端静态资源"
-      (cd "$ROOT_DIR/web" && npm run build)
-    fi
-    if [[ -f "$ENV_FILE" ]]; then
-      echo "==> 后端将自动加载外部配置：${ENV_FILE}"
-    else
-      echo "==> 未检测到 ${ENV_FILE}，将以纸上无凭证模式启动（可先运行 ./scripts/start.sh --init-env）"
-    fi
-    export RUST_LOG="${RUST_LOG:-info}"
-    cd "$ROOT_DIR/server"
-    exec cargo run
+  run|--check|--rebuild)
+    exec "${ROOT_DIR}/../assistant-studio/scripts/start.sh" "${MODE}"
     ;;
   *)
-    echo "用法: $0 [run | --rebuild | --init-env | --check]" >&2
+    printf '%s\n' '用法: ./scripts/start.sh [run | --rebuild | --init-env | --check]' >&2
     exit 1
     ;;
 esac

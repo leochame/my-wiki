@@ -22,9 +22,8 @@ fi
 # 2. Set up USB adb reverse tunnels if Xiaomi 14 is connected
 if [[ -x "${ADB}" ]] && "${ADB}" devices | grep -q "^${SERIAL}[[:space:]]\+device"; then
   "${ADB}" -s "${SERIAL}" reverse "tcp:${STUDIO_PORT}" "tcp:${STUDIO_PORT}"
-  "${ADB}" -s "${SERIAL}" reverse tcp:8787 tcp:8787
   "${ADB}" -s "${SERIAL}" reverse tcp:22000 tcp:22000
-  echo "[OK] USB adb reverse ready on ${SERIAL}: 8790 (MyWiki), 8787 (Northstar), 22000 (Syncthing)"
+  echo "[OK] USB adb reverse ready on ${SERIAL}: 8790 (MyWiki), 22000 (Syncthing)"
 else
   echo "[WARN] Device ${SERIAL} not connected via USB; skipping adb reverse."
 fi

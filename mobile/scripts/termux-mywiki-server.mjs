@@ -1911,7 +1911,8 @@ const server = http.createServer(async (req, res) => {
           })));
         }
       } catch {}
-      const cached = loadSnapshot().candles_cache?.[sym] || loadSnapshot().candles_cache?.["AAPL.US"] || [];
+      const byPeriod = loadSnapshot().candles_cache?.[sym];
+      const cached = Array.isArray(byPeriod?.[period]) ? byPeriod[period] : [];
       return sendJson(res, 200, cached.slice(-count));
     }
     // Tablet Local Agents (Claude Code DeepSeek + Live Longbridge CLI)

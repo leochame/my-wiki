@@ -48,7 +48,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 type TabId = "today" | "wiki" | "feeds" | "invest" | "acp";
 
 const TABS: Array<{ id: TabId; label: string; icon: typeof CalendarCheck2 }> = [
-  { id: "today", label: "今日与任务", icon: CalendarCheck2 },
+  { id: "today", label: "今日", icon: CalendarCheck2 },
   { id: "wiki", label: "文档", icon: FileText },
   { id: "feeds", label: "资讯", icon: Rss },
   { id: "invest", label: "投研", icon: TrendingUp },
@@ -73,7 +73,8 @@ export function App() {
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [activeWikiPath, setActiveWikiPath] = useState<string | null>(null);
   const [feedsInitialGroup, setFeedsInitialGroup] = useState<string | null>(null);
-  const [investInitialSymbol, setInvestInitialSymbol] = useState<string | null>(null);
+  const [investSymbol, setInvestSymbol] = useState<string | null>(null);
+  const [investView, setInvestView] = useState<"portfolio" | "terminal" | "agent" | "connections">("terminal");
   const [readerTarget, setReaderTarget] = useState<ReaderTarget | null>(null);
   const [acpDraft, setAcpDraft] = useState<{ prompt?: string; contextPaths?: string[] } | null>(
     null,
@@ -207,7 +208,8 @@ export function App() {
 
   const openInvestSymbol = useCallback(
     (symbol: string) => {
-      setInvestInitialSymbol(symbol);
+      setInvestSymbol(symbol);
+      setInvestView("terminal");
       navigate("invest");
     },
     [navigate],
@@ -245,7 +247,7 @@ export function App() {
                   <Sparkles size={14} />
                 </span>
                 <div className="text-left leading-none">
-                  <div className="text-sm md:text-xs font-semibold tracking-tight">MyWiki Studio</div>
+                  <div className="text-sm font-semibold">MyWiki</div>
                   <div className="hidden sm:block text-[10px] text-muted-foreground mt-0.5">
                     知识库 · 投研 · 个人助理
                   </div>
@@ -253,7 +255,7 @@ export function App() {
               </button>
 
               {!isAndroidApp && (
-              <nav aria-label="主导航" className="hidden md:flex items-center gap-0.5">
+              <nav aria-label="主导航" className="hidden lg:flex items-center gap-0.5">
                 {TABS.map(({ id, label, icon: Icon }) => {
                   const active = tab === id;
                   return (
@@ -261,6 +263,7 @@ export function App() {
                       key={id}
                       type="button"
                       onClick={() => navigate(id)}
+                      aria-current={active ? "page" : undefined}
                       className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                         active
                           ? "bg-accent text-foreground font-semibold"
@@ -282,24 +285,13 @@ export function App() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => navigate("feeds")}
-                className={`md:hidden inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium cursor-pointer ${
-                  tab === "feeds"
-                    ? "border-primary bg-accent text-foreground"
-                    : "border-border bg-card text-muted-foreground"
-                }`}
-              >
-                <Rss size={13} />
-                <span>资讯</span>
-              </button>
-              <button
-                type="button"
+                aria-label="全局搜索"
                 data-testid="topbar-command-btn"
                 onClick={() => setCmdOpen(true)}
                 className="inline-flex h-8 md:h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 md:px-2 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
               >
                 <Search size={13} />
-                <span className="hidden md:inline">命令 / 检索 Vault / 股票...</span>
+                <span className="hidden md:inline">搜索文档、任务、股票</span>
                 <kbd className="hidden md:inline rounded bg-muted px-1 py-0.5 font-mono text-[10px]">⌘K</kbd>
               </button>
 
@@ -317,7 +309,7 @@ export function App() {
                 <PopoverContent align="end" className="w-60 p-2.5 space-y-2.5">
                   <div className="space-y-1.5">
                     <div className="text-[11px] font-semibold text-muted-foreground">
-                      tweakcn 主题预设
+                    主题配色
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {THEME_PRESETS.map((preset) => (
@@ -393,10 +385,10 @@ export function App() {
         )}
 
         {/* Mobile Browser Nav Strip (hidden inside native MyWiki Android APK which has its own bottom bar) */}
-        {!isAndroidApp && (
+        {!isAndroidApp && !focusMode && (
           <nav
             aria-label="移动端导航"
-            className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-border bg-card px-2 py-1.5 shrink-0"
+            className="grid grid-cols-5 lg:hidden border-b border-border bg-card px-1 py-1 shrink-0"
           >
             {TABS.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
@@ -405,10 +397,11 @@ export function App() {
                   key={id}
                   type="button"
                   onClick={() => navigate(id)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex justify-center items-center gap-1 rounded-md py-2 text-xs font-medium whitespace-nowrap cursor-pointer ${
                     active
                       ? "bg-primary text-primary-foreground font-semibold"
-                      : "bg-muted/50 text-muted-foreground"
+                      : "text-muted-foreground"
                   }`}
                 >
                   <Icon size={14} />
@@ -428,6 +421,18 @@ export function App() {
           }
         >
           {tab === "today" && (
+            <>
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-border bg-card px-3 py-2 text-xs">
+              <button className="inline-flex items-center gap-1.5 font-semibold cursor-pointer" onClick={() => { setInvestView("terminal"); navigate("invest"); }}>
+                <TrendingUp size={15} className="text-up" />北极星
+              </button>
+              <span className="h-4 border-l border-border" />
+              <button className="text-muted-foreground hover:text-foreground cursor-pointer" onClick={openFinanceFeeds}>财经资讯</button>
+              {watchlist.map((sym) => (
+                <button key={sym} onClick={() => openInvestSymbol(sym)}
+                  className="rounded px-2 py-1 font-medium bg-muted hover:bg-accent cursor-pointer">{sym}</button>
+              ))}
+            </div>
             <TodayDashboard
               today={today}
               tasks={tasks}
@@ -436,10 +441,11 @@ export function App() {
               onRefresh={refreshCore}
               onOpenWiki={openWikiPath}
               onOpenReader={setReaderTarget}
-              onGoInvest={() => navigate("invest")}
+              onGoInvest={() => { setInvestView("portfolio"); navigate("invest"); }}
               onAskAi={(p, ctx) => askAi(p, ctx)}
               onNotify={notify}
             />
+            </>
           )}
 
           {tab === "wiki" && (
@@ -472,8 +478,14 @@ export function App() {
 
           {tab === "invest" && (
             <InvestWorkspace
-              initialSymbol={investInitialSymbol}
-              onConsumeInitialSymbol={() => setInvestInitialSymbol(null)}
+              initialSymbol={investSymbol}
+              initialSubView={investView}
+              onViewChange={setInvestView}
+              onSymbolChange={setInvestSymbol}
+              onWatchlistChange={setWatchlist}
+              files={vaultFiles}
+              onOpenWiki={openWikiPath}
+              onAskAi={askAi}
               onOpenFinanceFeeds={openFinanceFeeds}
             />
           )}

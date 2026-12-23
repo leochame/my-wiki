@@ -6,11 +6,11 @@
 
 | 组件 | 位置 | 作用 |
 | --- | --- | --- |
-| **MyWiki Android APK** (`mobile/android-app/`) | 手机桌面 App (`com.leocham.mywiki`) | 原生壳加载完整 `MyWiki Studio` 前端（今日与任务 / 文档 / 投研 / AI助理）并内置工具箱与连接切换 |
+| **MyWiki Android APK** (`mobile/android-app/`) | 手机桌面 App (`com.leocham.mywiki`) | 内置同一份 MyWiki 网页，支持今日、文档、资讯、北极星投研和助理。控制台管理设备连接。内置引擎以只读方式显示账本快照 |
 | **Termux** (`com.termux`) | 手机内置轻量 Linux | 本地 ARM64 Linux 环境，直接运行 `git`、`claude`（Claude Code CLI）、`gemini`（Gemini CLI）、`sshd` 和离线兜底服务 `mywiki-local` |
 | **Obsidian Android** | 手机离线双链阅读/编辑器 | 直接打开 `/sdcard/Documents/my-wiki`（复用 `.obsidian/` 配置与 `[[wikilinks]]`） |
 | **Syncthing + Git** | Mac + 手机（`Syncthing-Fork`） | 双向增量同步核心 Vault（通过 `.stignore` 自动跳过多 GB 构建产物，仅同步核心 ~250 MB，支持 Wi-Fi / USB / 蓝牙 PAN） |
-| **Mac 互联桥接** (`mobile/scripts/bridge-mac.sh`) | Mac | 建立 `adb reverse`（8790/8787/22000）并启动 `0.0.0.0:8791 -> 127.0.0.1:8790` 代理，供 Wi-Fi 与蓝牙 PAN 访问 |
+| **Mac 互联桥接** (`mobile/scripts/bridge-mac.sh`) | Mac | 建立 `adb reverse`（8790、22000）并启动 `0.0.0.0:8791 -> 127.0.0.1:8790` 代理，供 Wi-Fi 与蓝牙 PAN 访问 |
 
 ## 一、Mac 侧一键启动桥接
 
@@ -18,7 +18,7 @@
 ./mobile/scripts/bridge-mac.sh
 ```
 
-- **USB 模式**：自动建立 `adb reverse tcp:8790 tcp:8790`（MyWiki Studio + Northstar 投研）、`8787`、`22000`（Syncthing）。
+- **USB 模式**：自动映射 `8790`（MyWiki，含北极星投研）和 `22000`（Syncthing）。
 - **Wi-Fi / 蓝牙 PAN 模式**：启动 `mobile/scripts/lan-proxy.mjs` 监听 `0.0.0.0:8791`，手机端 `MyWiki` APK 点右下角 **「工具箱」→「Wi-Fi/蓝牙」** 填入打印出来的 Mac IP 即可连接。
 
 ## 二、手机端 Termux（内置小 Linux + Claude / Gemini CLI + Git）

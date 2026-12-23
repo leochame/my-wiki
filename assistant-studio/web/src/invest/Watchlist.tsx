@@ -87,7 +87,7 @@ export function Watchlist({
               {sort === "chgDesc" ? "涨↓" : sort === "chgAsc" ? "跌↓" : ""}
             </Button>
           </Tip>
-          <Button variant="ghost" size="xs" onClick={onAdd}>
+          <Button variant="ghost" size="xs" disabled={w.health?.snapshot_only} onClick={onAdd}>
             <Plus size={12} /> 添加
           </Button>
         </div>
@@ -192,6 +192,7 @@ export function Watchlist({
                 </button>
                 <button
                   className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  disabled={w.health?.snapshot_only}
                   aria-label={`移除 ${sym}`}
                   onClick={() => void w.removeSymbol(sym)}
                 >

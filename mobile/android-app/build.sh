@@ -7,6 +7,9 @@ BUILD_TOOLS="${SDK}/build-tools/34.0.0"
 PLATFORM_JAR="${SDK}/platforms/android-34/android.jar"
 OUT_DIR="${APP_DIR}/build"
 KEYSTORE="${HOME}/.android/debug.keystore"
+WEB_DIR="${APP_DIR}/../../assistant-studio/web"
+
+npm --prefix "${WEB_DIR}" run build
 
 mkdir -p "${OUT_DIR}/res_compiled" "${OUT_DIR}/gen" "${OUT_DIR}/classes" "${OUT_DIR}/dex"
 
@@ -17,6 +20,7 @@ echo "==> [2/5] Linking resources & generating R.java..."
 "${BUILD_TOOLS}/aapt2" link \
   -I "${PLATFORM_JAR}" \
   --manifest "${APP_DIR}/AndroidManifest.xml" \
+  -A "${WEB_DIR}/dist" \
   --java "${OUT_DIR}/gen" \
   -o "${OUT_DIR}/app-unaligned.apk" \
   "${OUT_DIR}/res_compiled/resources.zip"

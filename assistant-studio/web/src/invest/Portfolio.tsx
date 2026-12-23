@@ -57,7 +57,7 @@ export function AccountStrip({
             className="text-base font-semibold tracking-tight"
           />
           <span className="text-[10px] text-muted-foreground truncate">
-            {acc?.account_label ?? "嘉信国际"}
+            {acc?.account_label ?? (w.health?.snapshot_only ? "暂无本地快照" : "本地账本")}
           </span>
         </div>
 
@@ -77,7 +77,7 @@ export function AccountStrip({
               dayPct !== null ? (dayPct >= 0 ? "text-up" : "text-down") : "text-muted-foreground",
             )}
           >
-            {dayPct !== null ? pctText(dayPct) : "长桥实时估值"}
+            {dayPct !== null ? pctText(dayPct) : w.health?.snapshot_only ? "本地快照" : "长桥估值"}
           </span>
         </div>
 
@@ -123,7 +123,7 @@ export function AccountStrip({
               onClick={onOpenPortfolio}
               className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
             >
-              管理持仓 →
+              {w.health?.snapshot_only ? "查看持仓" : "管理持仓"} →
             </button>
           ) : (
             <span className="text-[10px] text-muted-foreground">本地账本</span>
@@ -425,12 +425,13 @@ export function PortfolioView({
             <CardTitle>
               嘉信国际持仓 <Badge>{acc?.positions_count ?? 0}</Badge>
             </CardTitle>
-            <Badge variant="default">本地账本 · 长桥实时估值</Badge>
+            <Badge variant="default">{w.health?.snapshot_only ? "本地快照 · 只读" : "本地账本 · 长桥估值"}</Badge>
           </div>
           <div className="flex items-center gap-1.5">
             <Button
               variant="outline"
               size="sm"
+              disabled={w.health?.snapshot_only}
               onClick={() => {
                 setFormErr("");
                 setCashInput(acc?.cash_balance ?? "0");
@@ -439,7 +440,7 @@ export function PortfolioView({
             >
               <Edit3 size={12} /> 可用现金
             </Button>
-            <Button size="sm" onClick={() => openPosModal()}>
+            <Button size="sm" disabled={w.health?.snapshot_only} onClick={() => openPosModal()}>
               <Plus size={12} /> 录入持仓
             </Button>
           </div>
@@ -476,7 +477,7 @@ export function PortfolioView({
                           variant="ghost"
                           size="icon"
                           aria-label={`编辑 ${pos.symbol}`}
-                          onClick={() => openPosModal(pos)}
+                          disabled={w.health?.snapshot_only} onClick={() => openPosModal(pos)}
                         >
                           <Edit3 size={14} />
                         </Button>
@@ -484,7 +485,7 @@ export function PortfolioView({
                           variant="ghost"
                           size="icon"
                           aria-label={`删除 ${pos.symbol}`}
-                          onClick={() => void w.removePosition(pos.symbol)}
+                          disabled={w.health?.snapshot_only} onClick={() => void w.removePosition(pos.symbol)}
                         >
                           <Trash2 size={14} />
                         </Button>
@@ -615,7 +616,7 @@ export function PortfolioView({
                               variant="ghost"
                               size="icon"
                               aria-label={`编辑 ${pos.symbol}`}
-                              onClick={() => openPosModal(pos)}
+                              disabled={w.health?.snapshot_only} onClick={() => openPosModal(pos)}
                             >
                               <Edit3 size={12} />
                             </Button>
@@ -623,7 +624,7 @@ export function PortfolioView({
                               variant="ghost"
                               size="icon"
                               aria-label={`删除 ${pos.symbol}`}
-                              onClick={() => void w.removePosition(pos.symbol)}
+                              disabled={w.health?.snapshot_only} onClick={() => void w.removePosition(pos.symbol)}
                             >
                               <Trash2 size={12} />
                             </Button>
@@ -639,7 +640,7 @@ export function PortfolioView({
         ) : (
           <div className="flex items-center justify-center gap-3 py-10 text-xs text-muted-foreground">
             <span>暂无持仓</span>
-            <Button variant="outline" size="sm" onClick={() => openPosModal()}>
+            <Button variant="outline" size="sm" disabled={w.health?.snapshot_only} onClick={() => openPosModal()}>
               <Plus size={12} /> 录入嘉信国际持仓
             </Button>
           </div>
@@ -655,7 +656,7 @@ export function PortfolioView({
               实时盈亏记录 <Badge>{history.length}</Badge>
             </CardTitle>
             <span className="hidden sm:inline text-[10px] text-muted-foreground">
-              长桥实时估值 · 每 5 分钟自动记账
+              {w.health?.snapshot_only ? "本地历史快照" : "长桥估值 · 每 5 分钟自动记账"}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -691,7 +692,7 @@ export function PortfolioView({
             <Button
               variant="outline"
               size="xs"
-              disabled={recordingSnap}
+              disabled={recordingSnap || w.health?.snapshot_only}
               onClick={() => void takeSnapshot()}
             >
               <Camera size={11} /> 记一笔

@@ -53,16 +53,16 @@ public class LocalWikiServer {
 
     private final int port;
     private final File vaultDir;
-    private final File staticDir;
+    private final android.content.res.AssetManager webAssets;
     private final File snapshotFile;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private ServerSocket serverSocket;
     private volatile boolean running = false;
 
-    public LocalWikiServer(int port) {
+    public LocalWikiServer(int port, android.content.res.AssetManager webAssets) {
         this.port = port;
         this.vaultDir = new File(VAULT_PATH);
-        this.staticDir = new File(vaultDir, "assistant-studio/web/dist");
+        this.webAssets = webAssets;
         this.snapshotFile = new File(vaultDir, "mobile/cache/snapshot.json");
     }
 
@@ -166,7 +166,7 @@ public class LocalWikiServer {
             res.put("indexed_files", files.length());
             res.put("northstar_url", "http://127.0.0.1:" + port);
             res.put("northstar_online", snap.has("account") || snap.has("watchlist"));
-            res.put("invest_ready", true);
+            res.put("invest_ready", snap.has("account") || snap.has("watchlist"));
             res.put("providers", buildProviders());
             sendJson(out, 200, res.toString());
             return;
@@ -425,20 +425,15 @@ public class LocalWikiServer {
             return;
         }
 
-        // Invest / Northstar standalone APIs
+        // Embedded MyWiki investment data is read-only.
         if ("/api/invest/health".equals(path)) {
-            sendJson(out, 200, "{\"longbridge_ready\":true,\"longbridge_missing\":[],\"env_file_loaded\":true,\"env_file_path\":\"Android 内置离线账本 + 实时行情\"}");
+            sendJson(out, 200, "{\"snapshot_only\":true,\"longbridge_ready\":false,\"longbridge_missing\":[],\"env_file_loaded\":false,\"env_file_path\":\"Android 本地快照\"}");
             return;
         }
         if ("/api/account".equals(path)) {
             JSONObject snap = loadSnapshot();
             JSONObject acc = snap.optJSONObject("account");
-            if (acc == null) {
-                acc = new JSONObject().put("account_label", "嘉信国际 · 手机本地账本")
-                        .put("currency", "USD").put("total_equity", "0").put("cash_balance", "0")
-                        .put("buying_power", "0").put("positions_count", 0).put("positions", new JSONArray());
-            }
-            sendJson(out, 200, acc.toString());
+            sendJson(out, 200, acc == null ? "null" : acc.toString());
             return;
         }
         if ("/api/portfolio/history".equals(path)) {
@@ -447,6 +442,10 @@ public class LocalWikiServer {
             return;
         }
         if ("/api/watchlist".equals(path)) {
+            if (!"GET".equals(method)) {
+                sendJson(out, 405, "{\"detail\":\"本地快照只读\"}");
+                return;
+            }
             JSONArray arr = loadSnapshot().optJSONArray("watchlist");
             sendJson(out, 200, (arr != null ? arr : new JSONArray()).toString());
             return;
@@ -459,7 +458,8 @@ public class LocalWikiServer {
         if (path.startsWith("/api/quotes/")) {
             String sym = URLDecoder.decode(path.substring("/api/quotes/".length()), "UTF-8");
             JSONObject q = fetchQuoteOrCache(sym);
-            sendJson(out, 200, q.toString());
+            if (q == null) sendJson(out, 404, "{\"detail\":\"暂无该标的报价快照\"}");
+            else sendJson(out, 200, q.toString());
             return;
         }
         if (path.startsWith("/api/candles/")) {
@@ -523,10 +523,7 @@ public class LocalWikiServer {
                 }
             }
         }
-        return new JSONObject().put("symbol", sym).put("name_en", sym).put("name_cn", JSONObject.NULL)
-                .put("exchange", "US").put("last", "0").put("previous_close", "0")
-                .put("open", JSONObject.NULL).put("high", JSONObject.NULL).put("low", JSONObject.NULL)
-                .put("volume", 0).put("timestamp", isoTime(System.currentTimeMillis()));
+        return null;
     }
 
     private JSONArray fetchCandlesOrCache(String sym, String period) {
@@ -534,8 +531,18 @@ public class LocalWikiServer {
             String ysym = sym.toUpperCase(Locale.ROOT);
             if (ysym.startsWith(".")) ysym = "^" + ysym.substring(1).replace(".US", "");
             else if (ysym.endsWith(".US")) ysym = ysym.substring(0, ysym.length() - 3).replace('.', '-');
-            String interval = "5m".equals(period) ? "5m" : "1d";
-            String range = "5m".equals(period) ? "5d" : "6mo";
+            if (ysym.matches("[0-9]{1,3}\\.HK"))
+                ysym = String.format(Locale.ROOT, "%04d.HK", Integer.parseInt(ysym.split("\\.")[0]));
+            if (period == null) period = "day";
+            String interval, range;
+            switch (period) {
+                case "1m": case "5m": case "15m": case "30m": case "60m":
+                    interval = period; range = "5d"; break;
+                case "day": interval = "1d"; range = "2y"; break;
+                case "week": interval = "1wk"; range = "2y"; break;
+                case "month": interval = "1mo"; range = "5y"; break;
+                default: return new JSONArray();
+            }
             String raw = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/" + ysym + "?interval=" + interval + "&range=" + range, 4000);
             JSONObject root = new JSONObject(raw);
             JSONObject r = root.getJSONObject("chart").getJSONArray("result").getJSONObject(0);
@@ -563,9 +570,8 @@ public class LocalWikiServer {
         }
         JSONObject cache = loadSnapshot().optJSONObject("candles_cache");
         if (cache != null) {
-            JSONArray c = cache.optJSONArray(sym);
-            if (c != null) return c;
-            c = cache.optJSONArray("AAPL.US");
+            JSONObject periods = cache.optJSONObject(sym);
+            JSONArray c = periods == null ? null : periods.optJSONArray(period);
             if (c != null) return c;
         }
         return new JSONArray();
@@ -573,28 +579,31 @@ public class LocalWikiServer {
 
     private void serveStatic(String path, OutputStream out) throws IOException {
         String clean = "/".equals(path) ? "index.html" : path.replaceFirst("^/+", "");
-        File f = new File(staticDir, clean);
-        if ((!f.exists() || f.isDirectory()) && clean.startsWith("assets/")) {
+        if (!clean.contains("..") && (clean.equals("index.html") || clean.startsWith("assets/"))) {
+            try (InputStream input = webAssets.open(clean)) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[16384];
+                int n;
+                while ((n = input.read(buffer)) > 0) bytes.write(buffer, 0, n);
+                sendBytes(out, 200, guessMime(clean), bytes.toByteArray());
+                return;
+            } catch (java.io.FileNotFoundException ignored) {
+                // User attachments can also be relative to the notes directory.
+            }
+        }
+        if (clean.startsWith("assets/") && !clean.contains("..")) {
             String assetName = clean.substring("assets/".length());
             File hwAsset = new File(vaultDir, "notes/handwriting/assets/" + assetName);
             File notesAsset = new File(vaultDir, "notes/assets/" + assetName);
             if (hwAsset.exists() && hwAsset.isFile()) {
-                f = hwAsset;
+                sendBytes(out, 200, guessMime(hwAsset.getName()), readFileBytes(hwAsset));
+                return;
             } else if (notesAsset.exists() && notesAsset.isFile()) {
-                f = notesAsset;
+                sendBytes(out, 200, guessMime(notesAsset.getName()), readFileBytes(notesAsset));
+                return;
             }
         }
-        if (!f.exists() || f.isDirectory()) {
-            f = new File(staticDir, "index.html");
-        }
-        if (!f.exists()) {
-            sendBytes(out, 200, "text/html; charset=utf-8",
-                    "<h1>MyWiki Embedded Engine Ready</h1><p>Vault static dist missing.</p>".getBytes(StandardCharsets.UTF_8));
-            return;
-        }
-        String mime = guessMime(f.getName());
-        byte[] bytes = readFileBytes(f);
-        sendBytes(out, 200, mime, bytes);
+        sendBytes(out, 404, "text/plain", new byte[0]);
     }
 
     private JSONArray scanVaultFiles(String areaFilter) throws Exception {

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   Compass,
+  BookOpen,
+  Bot,
+  TrendingUp,
   Newspaper,
   Plus,
   RefreshCw,
@@ -16,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { VaultFileRecord } from "@/types";
 import { AgentHub } from "./AgentHub";
 import * as api from "./api";
 import { Connections } from "./Connections";
@@ -38,18 +42,36 @@ export type InvestSubView = (typeof SUB_TABS)[number]["id"];
 interface InvestWorkspaceProps {
   initialSubView?: InvestSubView;
   initialSymbol?: string | null;
-  onConsumeInitialSymbol?: () => void;
+  onViewChange: (view: InvestSubView) => void;
+  onSymbolChange: (symbol: string) => void;
+  onWatchlistChange: (symbols: string[]) => void;
+  onOpenWiki: (path: string) => void;
+  onAskAi: (prompt: string, paths?: string[]) => void;
+  files: VaultFileRecord[];
   onOpenFinanceFeeds: () => void;
 }
 
 export function InvestWorkspace({
   initialSubView = "portfolio",
   initialSymbol,
-  onConsumeInitialSymbol,
+  onViewChange: setSubView,
+  onSymbolChange,
+  onWatchlistChange,
+  onOpenWiki,
+  onAskAi,
+  files,
   onOpenFinanceFeeds,
 }: InvestWorkspaceProps) {
-  const w = useWorkspace();
-  const [subView, setSubView] = useState<InvestSubView>(initialSubView);
+  const w = useWorkspace(initialSymbol);
+  const subView = initialSubView;
+  const ticker = w.symbol.replace(/^\.|\.(HK|US)$/g, "").toLowerCase();
+  const name = w.snapshots[w.symbol]?.name_cn;
+  const related = files.filter((file) => {
+    const text = [file.path, file.title, ...(file.tags ?? [])].join(" ").toLowerCase();
+    return (ticker && text.split(/[^a-z0-9.-]+/).some((part) =>
+      part.replace(/\.md$/, "").split(/[-.]/).includes(ticker) || part === ticker))
+      || (name && name.length >= 2 && text.includes(name.toLowerCase()));
+  }).slice(0, 4);
   const [addOpen, setAddOpen] = useState(false);
   const [symbolInput, setSymbolInput] = useState("");
   const [symbolErr, setSymbolErr] = useState("");
@@ -57,16 +79,16 @@ export function InvestWorkspace({
   const [pendingPrompt, setPendingPrompt] = useState<{ text: string; key: number } | null>(null);
 
   useEffect(() => {
-    setSubView(initialSubView);
-  }, [initialSubView]);
+    if (initialSymbol) w.setSymbol(initialSymbol);
+  }, [initialSymbol, w.setSymbol]);
 
   useEffect(() => {
-    if (initialSymbol) {
-      w.setSymbol(initialSymbol);
-      setSubView("terminal");
-      onConsumeInitialSymbol?.();
-    }
-  }, [initialSymbol, onConsumeInitialSymbol]);
+    if (w.symbol) onSymbolChange(w.symbol);
+  }, [w.symbol, onSymbolChange]);
+
+  useEffect(() => {
+    if (w.online) onWatchlistChange(w.watchlist);
+  }, [w.online, w.watchlist, onWatchlistChange]);
 
   const loadAgentStatus = () => {
     void api
@@ -104,25 +126,19 @@ export function InvestWorkspace({
     <div className="w-full pb-4 rb-enter">
       {/* Sub-navigation bar flush against topbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-tight text-foreground shrink-0 pr-1">
-            <svg width="15" height="15" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-              <path
-                d="M20 2.5 23.7 15.3 37.5 20 23.7 24.7 20 37.5 16.3 24.7 2.5 20 16.3 15.3 20 2.5Z"
-                fill="currentColor"
-              />
-            </svg>
-            <span>投研终端</span>
+        <div className="flex items-center gap-2 min-w-0 max-sm:w-full">
+          <div className="hidden sm:flex items-center gap-1.5 text-xs font-semibold shrink-0 pr-2">
+            <TrendingUp size={15} className="text-up" /> 北极星
           </div>
 
-          <nav className="flex items-center gap-0.5" aria-label="投研子视图">
+          <nav className="flex items-center gap-0.5 max-sm:w-full max-sm:justify-between" aria-label="投研子视图">
             {SUB_TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 onClick={() => setSubView(id)}
                 aria-current={subView === id ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer",
+                  "inline-flex h-8 items-center gap-1 sm:gap-1.5 rounded-md px-1.5 sm:px-2.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer",
                   subView === id
                     ? "bg-accent text-foreground font-semibold"
                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
@@ -146,31 +162,31 @@ export function InvestWorkspace({
             size="xs"
             variant="outline"
             onClick={onOpenFinanceFeeds}
-            title="前往已合并的 MyWiki 资讯中心（含 21 家财经媒体源）"
+            title="打开 MyWiki 财经资讯"
           >
             <Newspaper size={12} /> 财经资讯
           </Button>
 
-          <Tip label={w.autoRefresh ? "每 15 秒自动刷新报价" : "自动刷新已暂停"}>
-            <Badge variant={w.quoteReady ? "up" : "warn"} className="cursor-default">
+          <Tip label={w.health?.snapshot_only ? "本地快照只读" : w.autoRefresh ? "每 15 秒自动刷新报价" : "自动刷新已暂停"}>
+            <Badge variant={w.health?.snapshot_only ? "default" : w.quoteReady ? "up" : "warn"} className="cursor-default">
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  w.quoteReady ? (w.autoRefresh ? "bg-up animate-pulse" : "bg-up") : "bg-warn",
+                  w.health?.snapshot_only ? "bg-muted-foreground" : w.quoteReady ? (w.autoRefresh ? "bg-up animate-pulse" : "bg-up") : "bg-warn",
                 )}
               />
-              {w.quoteReady ? "长桥实时" : "行情未配"}
+              {w.health?.snapshot_only ? "本地快照" : w.quoteReady ? "长桥已连接" : "行情未配"}
             </Badge>
           </Tip>
 
-          <label className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
+          {!w.health?.snapshot_only && <label className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
             <span>自动刷新</span>
             <Switch checked={w.autoRefresh} onCheckedChange={w.setAutoRefresh} />
-          </label>
+          </label>}
 
-          <Button size="xs" variant="outline" onClick={openAddModal}>
+          {!w.health?.snapshot_only && <Button size="xs" variant="outline" onClick={openAddModal}>
             <Plus size={12} /> 自选
-          </Button>
+          </Button>}
 
           <Tip label="手动刷新行情与持仓">
             <Button
@@ -195,7 +211,17 @@ export function InvestWorkspace({
         </div>
       )}
 
-      {subView === "terminal" && (
+      {subView === "terminal" && w.health?.snapshot_only && !w.symbol ? (
+        <div className="flex flex-col items-center justify-center gap-3 min-h-64 bg-card px-4 text-center">
+          <TrendingUp size={24} className="text-muted-foreground" />
+          <h2 className="font-semibold text-sm">北极星 · 暂无本地快照</h2>
+          <p className="text-xs text-muted-foreground">设备上尚无自选标的或持仓行情。</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setSubView("connections")}><Settings2 size={14} />连接设置</Button>
+            <Button size="sm" onClick={onOpenFinanceFeeds}><Newspaper size={14} />财经资讯</Button>
+          </div>
+        </div>
+      ) : subView === "terminal" && (
         <div className="w-full">
           <div className="border-b border-border">
             <AccountStrip workspace={w} onOpenPortfolio={() => setSubView("portfolio")} />
@@ -209,16 +235,31 @@ export function InvestWorkspace({
               />
             </div>
             <div className="order-1 lg:order-2 flex flex-col gap-px bg-border min-w-0">
-              <HoldingsQuickCard
-                workspace={w}
-                onSelectSymbol={(sym) => w.setSymbol(sym)}
-                onOpenPortfolio={() => setSubView("portfolio")}
-              />
               <MarketPanel
                 workspace={w}
                 onAdd={openAddModal}
                 onConnect={() => setSubView("connections")}
                 onOpenAgent={() => setSubView("agent")}
+              />
+              {w.symbol && (
+                <section aria-label="投研资料" className="flex items-center flex-wrap gap-2 px-3 py-2 bg-card text-xs">
+                  <BookOpen size={14} className="text-muted-foreground" />
+                  <span className="font-medium">相关文档</span>
+                  {related.length === 0 && <span className="text-muted-foreground">暂无匹配</span>}
+                  {related.map((file) => (
+                    <button key={file.path} title={file.path} onClick={() => onOpenWiki(file.path)}
+                      className="max-w-52 truncate hover:underline cursor-pointer">{file.title || file.path}</button>
+                  ))}
+                  <Button variant="outline" size="sm" className="ml-auto"
+                    onClick={() => onAskAi(`请梳理 ${w.symbol} 的投资逻辑、反面证据和待核实事项，区分事实与判断并注明数据日期。`, related.map((f) => f.path))}>
+                    <Bot size={14} />问助理
+                  </Button>
+                </section>
+              )}
+              <HoldingsQuickCard
+                workspace={w}
+                onSelectSymbol={(sym) => w.setSymbol(sym)}
+                onOpenPortfolio={() => setSubView("portfolio")}
               />
             </div>
           </div>
