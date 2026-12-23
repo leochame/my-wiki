@@ -9,7 +9,19 @@
   const resultLabel = document.getElementById("result-label");
   const seriesOverlay = document.getElementById("seriesOverlay");
   const projectOverlay = document.getElementById("projectOverlay");
+  const archiveRecordCount = document.getElementById("archive-record-count");
+  const archiveTopicCount = document.getElementById("archive-topic-count");
   let lastFocused = null;
+
+  const categoryLabels = {
+    AI: "AI systems",
+    "AI Infra": "AI infrastructure",
+    Database: "Databases",
+    Infrastructure: "Infrastructure",
+    Java: "JVM / Java",
+    Systems: "Systems",
+    "Operation System": "Operating systems",
+  };
 
   function createElement(tag, className, text) {
     const element = document.createElement(tag);
@@ -161,10 +173,10 @@
     parent.appendChild(createElement("span", "", `// ${article.subCategory}`));
   }
 
-  function createArticleEntry(article) {
+  function createArticleEntry(article, index) {
     const entry = createElement(
       "article",
-      `article-entry${article.isSeries ? " is-series" : ""}${article.hasVideo ? " has-video" : ""}`
+      `article-entry${index === 0 ? " is-featured" : ""}${article.isSeries ? " is-series" : ""}${article.hasVideo ? " has-video" : ""}`
     );
     const isDialog = article.hasVideo || article.isSeries;
     let content = entry;
@@ -221,7 +233,7 @@
       return;
     }
 
-    articles.forEach((article) => feed.appendChild(createArticleEntry(article)));
+    articles.forEach((article, index) => feed.appendChild(createArticleEntry(article, index)));
   }
 
   function selectFilter(button, category) {
@@ -256,8 +268,14 @@
       .sort()
       .forEach((category) => {
         const count = articlesData.filter((article) => article.mainCategory === category).length;
-        filters.appendChild(createFilter(category, category, count));
+        filters.appendChild(createFilter(categoryLabels[category] ?? category, category, count));
       });
+  }
+
+  function initArchiveStats() {
+    const topics = new Set(articlesData.map((article) => article.mainCategory));
+    if (archiveRecordCount) archiveRecordCount.textContent = String(articlesData.length);
+    if (archiveTopicCount) archiveTopicCount.textContent = String(topics.size);
   }
 
   function getActiveOverlay() {
@@ -303,6 +321,7 @@
   });
 
   initFilters();
+  initArchiveStats();
   render();
 
   const projectParam = new URLSearchParams(window.location.search).get("project") ?? "";

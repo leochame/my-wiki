@@ -5,6 +5,54 @@
  */
 const articlesData = window.articlesData = [
     {
+        id: 400,
+        title: "MyWiki Studio × Northstar Research Workbench",
+        summary: "A local-first knowledge workspace that brings documents, feeds, tasks, AI assistants, and Northstar research into one system, with the same product surface extending to Android.",
+        link: "https://github.com/leochame/my-wiki/tree/codex/ai-infra-glossary/assistant-studio",
+        platform: "GitHub",
+        date: "2026-12-23",
+        mainCategory: "Systems",
+        subCategory: "Knowledge Workspace",
+        isSeries: false,
+        hasVideo: false
+    },
+    {
+        id: 399,
+        title: "Coding Agent Evaluation: Why Sudo L7 Breaks the Scoreboard",
+        summary: "A working note on benchmark distortion, hidden exploration costs, truthful reporting, and why tool success alone is too weak a proxy for engineering judgment.",
+        link: "https://github.com/leochame/my-wiki/blob/codex/ai-infra-glossary/writing/technical/ai/engineering-practice/coding-agent-eval-distortion-and-sudo-l7-share.md",
+        platform: "MyWiki",
+        date: "2026-11-29",
+        mainCategory: "AI",
+        subCategory: "Agent Evaluation",
+        isSeries: false,
+        hasVideo: false
+    },
+    {
+        id: 398,
+        title: "Rust Remote Office V1",
+        summary: "A peer-to-peer remote desktop system with encrypted sessions, low-latency screen updates, keyboard and clipboard control, file transfer, trusted devices, and reconnect handling.",
+        link: "https://github.com/leochame/my-wiki/tree/codex/ai-infra-glossary/rust-remote-office",
+        platform: "GitHub",
+        date: "2026-11-19",
+        mainCategory: "Systems",
+        subCategory: "Remote Computing",
+        isSeries: false,
+        hasVideo: false
+    },
+    {
+        id: 397,
+        title: "AI Infra Lab: GPU Kernel Foundations",
+        summary: "Hands-on GPU kernel and LLM infrastructure experiments, starting with a CUDA vector-add extension, correctness tests, and a repeatable benchmark loop.",
+        link: "https://github.com/leochame/my-wiki/tree/codex/ai-infra-glossary/ai-infra-lab",
+        platform: "GitHub",
+        date: "2026-10-19",
+        mainCategory: "AI Infra",
+        subCategory: "GPU Kernels",
+        isSeries: false,
+        hasVideo: false
+    },
+    {
         id: 302,
         title: "Lavis - macOS System-level Multimodal AI Agent",
         summary: "A macOS desktop AI agent that perceives your screen, controls mouse & keyboard, and supports voice interaction. Built with Spring Boot, React, and Electron. Features include visual perception, autonomous actions, reflection loop, system integration, and voice interaction.",
