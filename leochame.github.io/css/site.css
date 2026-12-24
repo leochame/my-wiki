@@ -671,7 +671,7 @@ a {
   padding-block: 2rem 3.4rem;
   color: #f6f4ee;
   background: #151b23;
-  border-bottom: 4px solid var(--warm);
+  border-bottom: 4px solid #72544e;
 }
 
 .page-hero h1 {
@@ -685,7 +685,7 @@ a {
 }
 
 .archive-masthead .eyebrow {
-  color: #9bd5d7;
+  color: #b8c1be;
 }
 
 .archive-edition-line {
@@ -733,7 +733,7 @@ a {
 .archive-section-title,
 .rail-label {
   margin: 0;
-  color: var(--warm);
+  color: #9a6259;
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 500;
@@ -814,6 +814,11 @@ a {
 .search-field:focus-within {
   border-color: var(--focus);
   box-shadow: 0 0 0 2px rgba(9, 111, 189, 0.15);
+}
+
+.archive-tools .search-field:focus-within {
+  border-color: #7b8885;
+  box-shadow: 0 0 0 2px rgba(82, 96, 94, 0.14);
 }
 
 .search-field i {
@@ -965,11 +970,11 @@ a {
 }
 
 .article-entry.is-series::before {
-  background: var(--accent);
+  background: #76817f;
 }
 
 .article-entry.has-video::before {
-  background: var(--warm);
+  background: #8d544b;
 }
 
 .article-entry:hover,
@@ -1005,7 +1010,7 @@ a {
 
 .article-entry.is-featured .entry-index {
   padding-top: 0.3rem;
-  color: var(--warm);
+  color: #8d544b;
 }
 
 .entry-body {
@@ -1036,6 +1041,11 @@ a {
   border-radius: 0;
 }
 
+.feed .tag {
+  color: #5d6967;
+  border-color: #b9c0bd;
+}
+
 .tag-platform {
   color: #ffffff;
   background: var(--ink);
@@ -1043,13 +1053,13 @@ a {
 }
 
 .tag-video {
-  color: #7e2918;
-  background: #fae8e4;
-  border-color: #edbcb2;
+  color: #7d4e48;
+  background: #f1e7e4;
+  border-color: #d9bbb5;
 }
 
 .entry-desk {
-  color: var(--accent-dark);
+  color: #596765;
 }
 
 .entry-subcategory {
@@ -1108,7 +1118,7 @@ a {
 }
 
 .rail-link:hover {
-  color: var(--accent-dark);
+  color: #7d4e48;
 }
 
 .rail-count {
@@ -1135,11 +1145,11 @@ a {
   width: 0.45rem;
   height: 0.45rem;
   display: inline-block;
-  background: var(--accent);
+  background: #76817f;
 }
 
 .legend-video {
-  background: var(--warm);
+  background: #8d544b;
 }
 
 .empty-state {
