@@ -11,6 +11,7 @@
   const projectOverlay = document.getElementById("projectOverlay");
   const archiveRecordCount = document.getElementById("archive-record-count");
   const archiveTopicCount = document.getElementById("archive-topic-count");
+  const archiveDesks = document.getElementById("archive-desks");
   let lastFocused = null;
 
   const categoryLabels = {
@@ -170,7 +171,8 @@
     if (article.hasVideo) {
       parent.appendChild(createElement("span", "tag tag-video", "Video"));
     }
-    parent.appendChild(createElement("span", "", `// ${article.subCategory}`));
+    parent.appendChild(createElement("span", "entry-desk", categoryLabels[article.mainCategory] ?? article.mainCategory));
+    parent.appendChild(createElement("span", "entry-subcategory", article.subCategory));
   }
 
   function createArticleEntry(article, index) {
@@ -178,6 +180,8 @@
       "article",
       `article-entry${index === 0 ? " is-featured" : ""}${article.isSeries ? " is-series" : ""}${article.hasVideo ? " has-video" : ""}`
     );
+    entry.dataset.category = article.mainCategory;
+    entry.dataset.date = article.date;
     const isDialog = article.hasVideo || article.isSeries;
     let content = entry;
     if (isDialog) {
@@ -200,11 +204,14 @@
       entry.appendChild(link);
     }
 
+    const indexLabel = createElement("span", "entry-index", String(index + 1).padStart(2, "0"));
+    const body = createElement("div", "entry-body");
     const meta = createElement("div", "entry-meta");
     appendMeta(meta, article);
     const title = createElement("h2", "entry-title", article.title);
     const summary = createElement("p", "entry-summary", article.summary);
-    content.append(meta, title, summary);
+    body.append(meta, title, summary);
+    content.append(indexLabel, body);
     return entry;
   }
 
@@ -226,10 +233,10 @@
     const articles = getFilteredArticles();
     feed.replaceChildren();
     articleCount.textContent = String(articles.length);
-    resultLabel.textContent = `${articles.length} ${articles.length === 1 ? "record" : "records"}`;
+    resultLabel.textContent = `${articles.length} ${articles.length === 1 ? "dispatch" : "dispatches"}`;
 
     if (articles.length === 0) {
-      feed.appendChild(createElement("div", "empty-state", "No records matched this search."));
+      feed.appendChild(createElement("div", "empty-state", "No dispatches matched this search."));
       return;
     }
 
@@ -278,6 +285,28 @@
     if (archiveTopicCount) archiveTopicCount.textContent = String(topics.size);
   }
 
+  function initDeskRail() {
+    if (!archiveDesks) return;
+    archiveDesks.replaceChildren();
+    [...new Set(articlesData.map((article) => article.mainCategory))]
+      .sort()
+      .forEach((category) => {
+        const count = articlesData.filter((article) => article.mainCategory === category).length;
+        const button = createElement("button", "rail-link");
+        button.type = "button";
+        button.append(
+          createElement("span", "", categoryLabels[category] ?? category),
+          createElement("span", "rail-count", String(count).padStart(2, "0"))
+        );
+        button.addEventListener("click", () => {
+          const filter = filters.querySelector(`[data-category="${CSS.escape(category)}"]`);
+          filter?.click();
+          document.querySelector(".archive-main")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        archiveDesks.appendChild(button);
+      });
+  }
+
   function getActiveOverlay() {
     return [seriesOverlay, projectOverlay].find((overlay) => !overlay.hidden);
   }
@@ -322,6 +351,7 @@
 
   initFilters();
   initArchiveStats();
+  initDeskRail();
   render();
 
   const projectParam = new URLSearchParams(window.location.search).get("project") ?? "";

@@ -37,21 +37,38 @@
   </header>
 
   <main id="main-content">
-    <section class="page-hero" aria-labelledby="page-title">
+    <section class="page-hero archive-masthead" aria-labelledby="page-title">
       <div class="wrap">
-        <p class="eyebrow">Notes · Projects · System records</p>
-        <h1 id="page-title">A living engineering archive.</h1>
-        <p class="page-description">A searchable index of current projects and technical writing across AI systems, agent evaluation, infrastructure, JVM internals, databases, and operating systems.</p>
-        <div class="archive-stats" aria-label="Archive status">
-          <span><strong id="archive-record-count">0</strong> records</span>
-          <span><strong id="archive-topic-count">0</strong> topics</span>
-          <span>Updated <time id="archive-updated" datetime="2026-12-23">2026.12.23</time></span>
+        <div class="archive-edition-line">
+          <span>The Engineering Desk</span>
+          <span>Edition 01</span>
+          <time datetime="2026-12-24">December 24, 2026</time>
+        </div>
+        <div class="archive-hero-grid">
+          <div>
+            <p class="eyebrow">Notes · Projects · System records</p>
+            <h1 id="page-title">The work behind the work.</h1>
+            <p class="page-description">A living record of systems built, questions investigated, and technical ideas carried into production.</p>
+          </div>
+          <aside class="archive-editor-note" aria-label="Archive note">
+            <p class="archive-note-label">From the editor</p>
+            <p>Field notes from AI infrastructure, agent evaluation, backend systems, and the tools that make research repeatable.</p>
+            <div class="archive-stats" aria-label="Archive status">
+              <span><strong id="archive-record-count">0</strong> dispatches</span>
+              <span><strong id="archive-topic-count">0</strong> desks</span>
+              <span>Updated <time id="archive-updated" datetime="2026-12-24">2026.12.24</time></span>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
 
     <section class="archive-tools" aria-label="Archive controls">
       <div class="wrap tool-row">
+        <div class="archive-tool-heading">
+          <span class="archive-tool-kicker">Index</span>
+          <span>Search the desk</span>
+        </div>
         <label class="search-field" for="searchInput">
           <i class="bi bi-search" aria-hidden="true"></i>
           <span class="sr-only">Search the archive</span>
@@ -62,12 +79,34 @@
     </section>
 
     <section class="archive-main">
-      <div class="wrap">
-        <div class="archive-summary" aria-live="polite">
-          <span id="result-label">0 records</span>
-          <span><span id="article-count">0</span> visible</span>
+      <div class="wrap archive-layout">
+        <div class="archive-main-column">
+          <div class="archive-section-head">
+            <span class="archive-section-title">Latest dispatches</span>
+            <span class="archive-section-rule" aria-hidden="true"></span>
+            <span class="archive-section-date">Sorted by date</span>
+          </div>
+          <div class="archive-summary" aria-live="polite">
+            <span id="result-label">0 dispatches</span>
+            <span><span id="article-count">0</span> visible</span>
+          </div>
+          <div class="feed" id="feed-container"></div>
         </div>
-        <div class="feed" id="feed-container"></div>
+        <aside class="archive-rail" aria-label="Archive desk index">
+          <section class="rail-block">
+            <p class="rail-label">Desks</p>
+            <div id="archive-desks" class="rail-list"></div>
+          </section>
+          <section class="rail-block rail-note">
+            <p class="rail-label">Reading note</p>
+            <p>Dates mark the latest working state of each record. Project pages and source notes open in their original context.</p>
+          </section>
+          <section class="rail-block rail-legend">
+            <p class="rail-label">Signals</p>
+            <p><span class="legend-mark legend-series"></span> Series</p>
+            <p><span class="legend-mark legend-video"></span> Demo</p>
+          </section>
+        </aside>
       </div>
     </section>
   </main>
